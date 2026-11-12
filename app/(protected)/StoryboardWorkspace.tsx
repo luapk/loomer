@@ -18,6 +18,7 @@ import { InsertFrameDialog } from './InsertFrameDialog';
 import { VoiceOverPanel, type VoiceOver } from './VoiceOverPanel';
 import { EndCardPanel, type EndCard } from './EndCardPanel';
 import { voiceOverLines } from '@/src/lib/voice-over';
+import { trimToLastCompleteShot } from '@/src/lib/partial-markdown';
 import { WaitCard } from './WaitCard';
 import { GenerationProgress, type ParseStats } from './GenerationProgress';
 
@@ -972,10 +973,32 @@ export function StoryboardWorkspace({ initialStoryboardId }: { initialStoryboard
     const decoder = new TextDecoder();
     let buffer = '';
 
+    // Stall watchdog.
+    //
+    // The server heartbeats every 10s, so a full minute of total silence means
+    // the function is gone — killed at its 800s ceiling, most likely — not that
+    // the model is thinking. Without this we wait for the stream to close on
+    // its own, which an intermediary can delay for a very long time; the user
+    // watches a progress card with nothing behind it.
+    //
+    // Cancelling the reader drops us into the recovery path below, which is
+    // where the partial board gets salvaged.
+    const STALL_MS = 60_000;
+    let lastBytesAt = Date.now();
+    let stalled = false;
+    const watchdog = setInterval(() => {
+      if (Date.now() - lastBytesAt < STALL_MS) return;
+      stalled = true;
+      void reader.cancel().catch(() => undefined);
+    }, 5000);
+
     try {
       while (true) {
         const { done, value } = await reader.read();
         if (done) break;
+        // Any bytes at all — including a heartbeat comment — prove the
+        // function is still alive.
+        lastBytesAt = Date.now();
 
         buffer += decoder.decode(value, { stream: true });
         const parts = buffer.split('\n\n');
@@ -1018,15 +1041,22 @@ export function StoryboardWorkspace({ initialStoryboardId }: { initialStoryboard
         }
       }
     } catch {
+      // A watchdog cancel lands here too — fall through to recovery rather
+      // than reporting a dead connection on a board we may be able to save.
       if (isCancelledRef.current) return;
-      setState({ phase: 'error', message: 'Lost connection to server mid-generation.' });
-      return;
+      if (!stalled) {
+        setState({ phase: 'error', message: 'Lost connection to server mid-generation.' });
+        return;
+      }
     } finally {
+      clearInterval(watchdog);
       activeReaderRef.current = null;
     }
     if (isCancelledRef.current) return;
-    // Stream closed without a done/error event — check if the server actually
-    // finished and saved the storyboard (e.g. browser was backgrounded on mobile).
+    // Stream closed without a done/error event — either the server finished and
+    // we missed the event (browser backgrounded on mobile), or the function was
+    // killed mid-write. Both are recoverable now that the route persists as it
+    // streams, so read back whatever landed.
     const sbId = pendingStoryboardIdRef.current;
     if (sbId) {
       try {
@@ -1034,15 +1064,33 @@ export function StoryboardWorkspace({ initialStoryboardId }: { initialStoryboard
         if (check.ok) {
           const data = await check.json() as { status?: string; source_markdown?: string; title?: string };
           if (data.status === 'DRAFT' && data.source_markdown) {
-            await doParse(sbId, data.title ?? 'Untitled', data.source_markdown);
-            return;
+            // A mid-stream snapshot usually ends inside a shot block. Parsing
+            // that verbatim yields a final shot with no key frame prompt, so
+            // cut back to the last whole one.
+            const salvaged = trimToLastCompleteShot(data.source_markdown);
+            if (salvaged.shotsKept > 0) {
+              if (!salvaged.complete) {
+                setNotice({
+                  message:
+                    `The writing stage was cut short — recovered ${salvaged.shotsKept} complete shot${salvaged.shotsKept === 1 ? '' : 's'}. ` +
+                    'Parsing what survived. For the full board, split the script into shorter passes.',
+                });
+              }
+              await doParse(sbId, data.title ?? 'Untitled', salvaged.markdown);
+              return;
+            }
           }
         }
       } catch { /* ignore recovery errors */ }
     }
     setState((prev) =>
       prev.phase === 'generating'
-        ? { phase: 'error', message: 'Generation timed out. Please try again — subsequent runs are faster once the prompt is cached.' }
+        ? {
+            phase: 'error',
+            message:
+              'The writing stage ran out of time before any complete shot was written. ' +
+              'This happens on long scripts: the server has a 13-minute hard limit. Split the script into shorter passes and run them separately.',
+          }
         : prev,
     );
   }
