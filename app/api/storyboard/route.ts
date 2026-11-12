@@ -8,6 +8,7 @@ import { join } from 'path';
 import { getDb } from '@/src/lib/db';
 import { requireSession } from '@/src/lib/auth';
 import { getAnthropicClient } from '@/src/lib/anthropic';
+import { deriveTitle } from '@/src/lib/partial-markdown';
 import { z } from 'zod';
 
 const RequestSchema = z.object({
@@ -115,9 +116,57 @@ export async function POST(request: NextRequest) {
         });
 
         let fullText = '';
+
+        // Persist as we stream.
+        //
+        // This function has a hard 800-second ceiling and a board near the
+        // 45-shot limit can take longer than that to write. A Vercel timeout
+        // kills the process outright — no exception, so the catch below never
+        // runs and the finally never runs. Writing the markdown only after
+        // finalMessage() therefore meant a timeout discarded the entire board,
+        // including the ~30 minutes of output already streamed to the browser.
+        //
+        // Snapshots are throttled on both size and time so a long board costs
+        // a bounded number of writes rather than one per token.
+        const PERSIST_EVERY_CHARS = 4000;
+        const PERSIST_EVERY_MS = 8000;
+        let persistedLength = 0;
+        let lastPersistAt = Date.now();
+        let persistInFlight = false;
+
+        const persistPartial = async () => {
+          // One write at a time: overlapping updates on the same row would
+          // race and could land an older snapshot last.
+          if (persistInFlight || fullText.length === persistedLength) return;
+          persistInFlight = true;
+          const snapshot = fullText;
+          const partialTitle = deriveTitle(snapshot);
+          try {
+            await getDb().storyboard.update({
+              where: { id: storyboard.id },
+              data: {
+                source_markdown: snapshot,
+                ...(partialTitle ? { title: partialTitle } : {}),
+              },
+            });
+            persistedLength = snapshot.length;
+            lastPersistAt = Date.now();
+          } catch {
+            // Best effort. A failed snapshot must not abort a generation that
+            // is otherwise going fine.
+          } finally {
+            persistInFlight = false;
+          }
+        };
+
         messageStream.on('text', (textDelta) => {
           fullText += textDelta;
           send({ type: 'chunk', text: textDelta });
+          const grown = fullText.length - persistedLength >= PERSIST_EVERY_CHARS;
+          const stale = Date.now() - lastPersistAt >= PERSIST_EVERY_MS;
+          // Deliberately not awaited — this handler is synchronous, and the
+          // in-flight guard above keeps the writes serialised.
+          if (grown || stale) void persistPartial();
         });
 
         const finalMessage = await messageStream.finalMessage();
@@ -132,11 +181,7 @@ export async function POST(request: NextRequest) {
           });
         }
 
-        const titleMatch = /^#\s+(.+)$/m.exec(markdown);
-        const rawTitle = titleMatch?.[1]?.trim() ?? 'Untitled';
-        const title = rawTitle
-          .toLowerCase()
-          .replace(/\b\w/g, (c) => c.toUpperCase());
+        const title = deriveTitle(markdown) ?? 'Untitled';
         const skillTriggered =
           markdown.includes('## Continuity Bible') || markdown.includes('### Shot 01');
 
