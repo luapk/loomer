@@ -28,6 +28,8 @@ export type ShotFrameState = {
   inputs?: FrameInputs | null;
   /** The user hand-edited this shot's prompt. */
   promptEdited?: boolean;
+  /** Entities deliberately left out of this frame. */
+  excluded?: string[];
 };
 
 export type ShotKeyFrames = Record<string, ShotFrameState>;
@@ -72,6 +74,7 @@ export async function getShotFrames(
       ...(row.error ? { error: row.error } : {}),
       ...(row.inputs ? { inputs: row.inputs as unknown as FrameInputs } : {}),
       ...(row.prompt_edited ? { promptEdited: true } : {}),
+      ...(row.excluded.length > 0 ? { excluded: row.excluded } : {}),
     };
   }
   return out;
@@ -125,6 +128,20 @@ export async function markPromptEdited(
     where: { storyboard_id_shot_number: { storyboard_id: storyboardId, shot_number: shotNumber } },
     create: { storyboard_id: storyboardId, shot_number: shotNumber, prompt_edited: true },
     update: { prompt_edited: true },
+  });
+}
+
+/** Record which entities are left out of a frame. Never touches the render. */
+export async function setShotExcluded(
+  db: Pick<PrismaClient, 'shotFrame'>,
+  storyboardId: string,
+  shotNumber: number,
+  excluded: string[],
+): Promise<void> {
+  await db.shotFrame.upsert({
+    where: { storyboard_id_shot_number: { storyboard_id: storyboardId, shot_number: shotNumber } },
+    create: { storyboard_id: storyboardId, shot_number: shotNumber, excluded },
+    update: { excluded },
   });
 }
 

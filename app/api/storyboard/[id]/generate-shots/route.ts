@@ -134,6 +134,12 @@ export async function POST(
   // shots that haven't completed yet are reset to 'pending' (one row each).
   const existingFrames = await getShotFrames(db, id);
   const shotKeyFrames: ShotKeyFrames = {};
+  // What the user took out of each frame. Read once: the per-shot state
+  // objects below are rebuilt as the run goes and would lose it.
+  const excludedByShot: Record<string, string[]> = {};
+  for (const [key, frame] of Object.entries(existingFrames)) {
+    if (frame.excluded?.length) excludedByShot[key] = frame.excluded;
+  }
   const resetWrites: Promise<void>[] = [];
   // ?shots=3,7 re-renders those frames even though they are done — used to
   // bring out-of-date frames back in line. Their current render moves into
@@ -287,7 +293,9 @@ export async function POST(
                 // Primary: entities explicitly in this shot's continuity.
                 // Secondary: props with an approved ref that aren't in this shot's
                 // explicit continuity (packshots, hero products, always-present items).
-                const conditioning = shotConditioning(parsed, shot);
+                // Entities the user took out of this frame stay out on a board run.
+                const leftOut = excludedByShot[shotKey] ?? [];
+                const conditioning = shotConditioning(parsed, shot, leftOut);
                 const visibleCharacterIds = conditioning.characters;
                 const toEntity = (entityId: string) => {
                   const img = cachedImage(entityId);
@@ -352,6 +360,7 @@ export async function POST(
                   parsed, shot, renderStyle, model,
                   styleKey: storyboard.style_id ?? null,
                   refUrl: (entityId) => (cachedImage(entityId) ? selectedRefUrl(entityId) : null),
+                  excluded: leftOut,
                 });
                 shotKeyFrames[shotKey] = { status: 'done', url: blob.url, history, inputs };
                 framesRendered += 1;

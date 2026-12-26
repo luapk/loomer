@@ -34,6 +34,8 @@ export type FrameInputs = {
   excluded?: string[];
   /** A one-off director's note shaped this render; it is not part of the board. */
   note?: boolean;
+  /** Which variations that note was made of, so they can be kept. */
+  noteIds?: string[];
 };
 
 /** cyrb53 — a fast, well-distributed string hash. Not cryptographic; it only has to notice change. */
@@ -95,6 +97,7 @@ export interface FrameInputContext {
   /** The prompt text actually sent, when it differs from the stored one. */
   promptOverride?: string;
   note?: boolean;
+  noteIds?: string[];
 }
 
 export function computeFrameInputs({
@@ -107,6 +110,7 @@ export function computeFrameInputs({
   excluded = [],
   promptOverride,
   note,
+  noteIds,
 }: FrameInputContext): FrameInputs {
   const { primary, secondaryProps } = shotConditioning(parsed, shot, excluded);
   const refs: Record<string, string> = {};
@@ -140,6 +144,7 @@ export function computeFrameInputs({
     aspect: modelAspectRatio(parsed.style_lock.aspect_ratio),
     ...(excluded.length > 0 ? { excluded: [...excluded].sort() } : {}),
     ...(note ? { note: true } : {}),
+    ...(note && noteIds && noteIds.length > 0 ? { noteIds } : {}),
   };
 }
 

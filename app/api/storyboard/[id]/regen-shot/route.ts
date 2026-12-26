@@ -12,6 +12,7 @@ import { buildStoryStateLine } from '@/src/lib/shot-state';
 import { buildShotPrompt, buildStyleDeclaration } from '@/src/lib/shot-prompt';
 import { modelAspectRatio } from '@/src/lib/aspect-ratio';
 import { computeFrameInputs, shotConditioning } from '@/src/lib/frame-inputs';
+import { variationIdsForPrompts } from '@/src/lib/frame-edit';
 import { fetchImageAsBase64, renderShotImage, type LoadedImage } from '@/src/lib/shot-render';
 import { buildScreenBindingLine } from '@/src/lib/screen-binding';
 
@@ -145,7 +146,12 @@ export async function POST(
   const selectedRefUrl = (entityId: string): string | null =>
     refStills[entityId]?.selected ?? null;
 
-  const excluded = new Set(excludedEntityIds ?? []);
+  // Left out for this render (the request) or for good (the frame's record).
+  const frameRow = await db.shotFrame.findUnique({
+    where: { storyboard_id_shot_number: { storyboard_id: id, shot_number: shotNumber } },
+    select: { excluded: true },
+  });
+  const excluded = new Set([...(excludedEntityIds ?? []), ...(frameRow?.excluded ?? [])]);
   const conditioningIds = shotConditioning(parsed, shot, excluded);
   const visibleCharacterIds = conditioningIds.characters;
   const toEntity = (entityId: string) => {
@@ -259,6 +265,7 @@ export async function POST(
     excluded: [...excluded],
     promptOverride: keyFrameText,
     note: variations.length > 0,
+    noteIds: variationIdsForPrompts(variations),
   });
   await upsertShotFrame(db, id, shotNumber, { status: 'done', url: blob.url, history, inputs });
 
