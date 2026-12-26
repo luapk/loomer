@@ -135,7 +135,7 @@ export default async function BillingPage() {
                     {entry.created_at.toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })}
                   </span>
                   <span
-                    className={`num text-sm font-extrabold ${entry.delta > 0 ? 'text-emerald-700' : 'text-stone-950'}`}
+                    className={`disc h-7 min-w-[2.75rem] px-2.5 text-xs ${entry.delta > 0 ? 'disc-done' : 'disc-soft'}`}
                   >
                     {entry.delta > 0 ? '+' : ''}{entry.delta}
                   </span>

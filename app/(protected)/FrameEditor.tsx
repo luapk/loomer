@@ -227,7 +227,7 @@ export function FrameEditor({
       >
         <div className="flex items-center justify-between gap-4 px-6 py-4 border-b border-black/[0.06] flex-shrink-0">
           <div className="min-w-0 flex items-center gap-4">
-            <span className="slate text-5xl text-stone-950 flex-shrink-0" aria-hidden>{shot.shot_label ?? pad(n)}</span>
+            <span className="disc h-12 min-w-[3rem] px-3 text-lg" aria-hidden>{shot.shot_label ?? pad(n)}</span>
             <div className="min-w-0">
               <p className="text-lg font-extrabold tracking-tight text-stone-950 truncate">{shot.descriptor}</p>
               <p className="text-xs font-bold text-stone-500">
@@ -299,8 +299,9 @@ export function FrameEditor({
                             <div className="h-full w-full flex items-center justify-center text-[11px] font-bold text-stone-400">No frame yet</div>
                           )}
                         </div>
-                        <p className="num px-2 py-1.5 text-[11px] font-bold text-stone-700 bg-white truncate">
-                          {pad(s.shot_number)} · {scaleName(s.grammar.scale)}
+                        <p className="flex items-center gap-1.5 px-2 py-1.5 text-[11px] font-bold text-stone-700 bg-white">
+                          <span className={`disc h-5 min-w-[1.25rem] px-1.5 text-[10px] ${i === 1 ? '' : 'disc-soft'}`}>{pad(s.shot_number)}</span>
+                          <span className="truncate">{scaleName(s.grammar.scale)}</span>
                         </p>
                       </div>
                     ) : (

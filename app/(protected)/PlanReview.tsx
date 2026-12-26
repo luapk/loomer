@@ -68,9 +68,8 @@ export function PlanReview({
             </p>
           </div>
           <div className="text-right flex-shrink-0">
-            <p className="slate text-5xl text-stone-950">{shots.length}</p>
-            <p className="text-xs font-bold text-stone-500 mt-1">{shots.length} shots planned</p>
-            <p className="num text-xs font-semibold text-stone-400">{entities.length} in the cast</p>
+            <p className="disc h-9 px-4 text-sm">{shots.length} shots planned</p>
+            <p className="mt-1.5"><span className="disc disc-soft h-7 px-3 text-xs">{entities.length} in the cast</span></p>
           </div>
         </div>
         <div className="flex items-center gap-2 flex-wrap">
@@ -179,7 +178,7 @@ export function PlanReview({
               <tbody>
                 {shots.map((shot) => (
                   <tr key={shot.number} className="border-t border-black/[0.06] text-stone-700">
-                    <td className="num px-3 py-2 font-extrabold text-stone-950">{String(shot.number).padStart(2, '0')}</td>
+                    <td className="px-3 py-2"><span className="disc disc-ring h-7 min-w-[1.75rem] px-1.5 text-[11px]">{String(shot.number).padStart(2, '0')}</span></td>
                     <td className="px-3 py-2">{shot.scale}</td>
                     <td className="px-3 py-2">{shot.camera}</td>
                     <td className="px-3 py-2 font-mono">{shot.location}</td>

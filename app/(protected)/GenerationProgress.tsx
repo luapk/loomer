@@ -221,17 +221,16 @@ export function GenerationProgress({
           return (
             <li
               key={s}
-              className={`flex items-start gap-3 transition-opacity duration-500 ${state === 'todo' ? 'opacity-35' : ''}`}
+              className={`flex items-center gap-3 transition-opacity duration-500 ${state === 'todo' ? 'opacity-40' : ''}`}
               data-step={s}
               data-state={state}
             >
-              <span className={`slate text-4xl w-6 flex-shrink-0 ${state === 'done' ? 'text-stone-300' : 'text-stone-950'}`}>
-                {i + 1}
+              <span className={`disc h-9 w-9 text-sm ${state === 'done' ? 'disc-done' : state === 'todo' ? 'disc-ring' : ''}`}>
+                {state === 'done' ? <Check className="h-4 w-4 animate-pop" strokeWidth={3.5} /> : i + 1}
               </span>
-              <span className="min-w-0 pt-0.5">
+              <span className="min-w-0">
                 <span className="flex items-center gap-1.5 text-[13px] font-extrabold tracking-tight text-stone-950 leading-tight">
                   {STEP_LABEL[s]}
-                  {state === 'done' && <Check className="h-3.5 w-3.5 text-emerald-600 flex-shrink-0 animate-pop" strokeWidth={3.5} />}
                   {state === 'active' && <Loader2 className="h-3 w-3 animate-spin text-stone-500 flex-shrink-0" />}
                 </span>
                 <span className="num block text-xs font-semibold text-stone-500 mt-0.5">{time}</span>

@@ -134,6 +134,41 @@
     line-height: 0.9;
   }
 
+  /*
+   * A number in a shape: a circle for one or two digits, stretching to a
+   * lozenge for anything longer. Size it with height, min-width and text
+   * utilities. Solid by default; -ring, -soft and -done are the variants.
+   */
+  .disc {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+    border-radius: 9999px;
+    background: var(--ink);
+    color: #fff;
+    font-weight: 800;
+    font-variant-numeric: tabular-nums;
+    font-feature-settings: 'tnum' 1;
+    letter-spacing: -0.02em;
+    line-height: 1;
+    white-space: nowrap;
+    transition: background-color 0.3s var(--ease-out), color 0.3s var(--ease-out), box-shadow 0.3s var(--ease-out);
+  }
+  .disc-ring {
+    background: transparent;
+    color: var(--ink);
+    box-shadow: inset 0 0 0 1.5px var(--ink);
+  }
+  .disc-soft {
+    background: rgba(11, 11, 12, 0.07);
+    color: var(--ink);
+  }
+  .disc-done {
+    background: #059669;
+    color: #fff;
+  }
+
   /* Children arrive one after another. */
   .stagger > * {
     animation: rise 0.5s var(--ease-out) both;

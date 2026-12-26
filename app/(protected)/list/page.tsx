@@ -73,7 +73,7 @@ export default async function ListPage() {
       <div className="flex items-center justify-between">
         <div>
           <h1 className="display text-4xl sm:text-5xl text-stone-950 animate-rise">Projects</h1>
-          <p className="mt-2 text-stone-500 text-sm font-semibold"><span className="num">{storyboards.length}</span> {storyboards.length === 1 ? 'board' : 'boards'}</p>
+          <p className="mt-3"><span className="disc disc-soft h-7 px-3 text-xs">{storyboards.length} {storyboards.length === 1 ? 'board' : 'boards'}</span></p>
         </div>
         <div className="flex items-center gap-4">
           <Button asChild>
@@ -113,7 +113,7 @@ export default async function ListPage() {
                       month: 'short',
                       year: 'numeric',
                     })}
-                    {shotCount !== null && ` · ${shotCount} shots`}
+                    {shotCount !== null && <span className="disc disc-soft h-5 px-2 text-[11px] ml-2 align-middle">{shotCount} shots</span>}
                   </p>
                 </div>
                 <div className="flex items-center gap-2 flex-shrink-0">

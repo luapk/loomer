@@ -1795,7 +1795,7 @@ export function StoryboardWorkspace({ initialStoryboardId }: { initialStoryboard
               >
                 {tab.label}
                 {'count' in tab && tab.count && (
-                  <span className={`num text-[11px] font-extrabold ${active ? 'text-stone-400' : 'text-stone-400/80'}`}>{tab.count}</span>
+                  <span className={`disc h-5 min-w-[1.25rem] px-1.5 text-[11px] ${active ? '' : 'disc-soft'}`}>{tab.count}</span>
                 )}
                 {'spinner' in tab && tab.spinner ? (
                   <Loader2 className="h-3 w-3 animate-spin" />
@@ -2290,7 +2290,7 @@ export function StoryboardWorkspace({ initialStoryboardId }: { initialStoryboard
           {/* eslint-disable-next-line @typescript-eslint/no-explicit-any */}
           {(state.parsedJson?.shots ?? []).map((shot: any) => (
             <div key={shot.shot_number as number} className="glass lift rounded-2xl p-5 flex gap-5">
-              <span className="slate text-4xl text-stone-950 w-12 flex-shrink-0">
+              <span className="disc h-12 min-w-[3rem] px-3 text-lg">
                 {(shot.shot_label as string | undefined) ?? String(shot.shot_number as number).padStart(2, '0')}
               </span>
               <div className="min-w-0 flex-1 space-y-1.5">
@@ -2736,7 +2736,7 @@ export function StoryboardWorkspace({ initialStoryboardId }: { initialStoryboard
                 </div>
                 {/* Metadata */}
                 <div className="p-5 sm:p-6 flex gap-5">
-                  <span className="slate text-5xl sm:text-6xl text-stone-950 flex-shrink-0 w-[1.3em]" aria-label={`Shot ${n}`}>
+                  <span className="disc h-14 min-w-[3.5rem] px-3.5 text-xl" aria-label={`Shot ${n}`}>
                     {(shot.shot_label as string | undefined) ?? String(shot.shot_number as number).padStart(2, '0')}
                   </span>
                   <div className="min-w-0 flex-1 space-y-1.5">
@@ -2990,7 +2990,7 @@ export function StoryboardWorkspace({ initialStoryboardId }: { initialStoryboard
                 { icon: '4', title: 'Render the board', body: 'One frame per shot. Share it, export a PDF or play it as an animatic.' },
               ] as const).map((step) => (
                 <div key={step.icon} className="flex gap-5 items-start">
-                  <span className="slate text-5xl text-stone-950 w-9 flex-shrink-0">{step.icon}</span>
+                  <span className="disc h-10 w-10 text-base">{step.icon}</span>
                   <div className="pt-0.5">
                     <p className="text-base font-extrabold tracking-tight text-stone-950">{step.title}</p>
                     <p className="text-sm text-stone-600 leading-relaxed mt-0.5">{step.body}</p>
@@ -3239,7 +3239,7 @@ function EntitySection({ title, entities, storyboardId, refStills, onApprove, on
     <div className="space-y-3">
       <h4 className="flex items-baseline gap-2 text-2xl font-extrabold tracking-tight text-stone-950">
         {title}
-        <span className="num text-sm font-extrabold text-stone-400">{entities.length}</span>
+        <span className="disc disc-soft h-7 min-w-[1.75rem] px-2 text-[13px] self-center">{entities.length}</span>
       </h4>
       <div className="space-y-4">
         {entities.map((entity) => (

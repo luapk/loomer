@@ -642,10 +642,10 @@ export function Animatic({
           )}
 
           {/* Shot counter — top-right corner */}
-          <div className="absolute top-3 right-3 bg-black/60 rounded px-2 py-1">
+          <div className="absolute top-3 right-3 bg-black/65 backdrop-blur-sm rounded-full px-3 py-1.5">
             <span
               style={{ fontSize: 12, fontWeight: 700, letterSpacing: '-0.005em', fontVariantNumeric: 'tabular-nums' }}
-              className="text-white/80"
+              className="text-white"
             >
               {pad2(currentIndex + 1)} / {pad2(totalShots)}
             </span>
