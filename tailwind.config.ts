@@ -8,8 +8,17 @@ const config: Config = {
   theme: {
     extend: {
       fontFamily: {
-        sans: ['Inter', 'system-ui', 'sans-serif'],
-        mono: ['IBM Plex Mono', 'ui-monospace', 'monospace'],
+        sans: ['var(--font-sans)', 'system-ui', 'sans-serif'],
+        serif: ['var(--font-serif)', 'Georgia', 'serif'],
+        mono: ['var(--font-mono)', 'ui-monospace', 'monospace'],
+      },
+      // Keyframes live in app/globals.css.
+      animation: {
+        rise: 'rise 0.5s cubic-bezier(0.22, 1, 0.36, 1) both',
+        fade: 'fade 0.3s ease-out both',
+        pop: 'pop 0.32s cubic-bezier(0.22, 1, 0.36, 1) both',
+        develop: 'develop 0.7s cubic-bezier(0.22, 1, 0.36, 1) both',
+        tick: 'tick 0.28s cubic-bezier(0.22, 1, 0.36, 1) both',
       },
       colors: {
         cream: {

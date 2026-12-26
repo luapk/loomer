@@ -2,19 +2,32 @@
 @tailwind components;
 @tailwind utilities;
 
-@import url('https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&family=Newsreader:ital,wght@0,300..700;1,300..700&family=JetBrains+Mono:ital,wght@0,400..700;1,400..700&family=Great+Vibes&display=swap');
+/*
+ * Loomer's look: black on white, one bold grotesk doing the work.
+ *
+ *   --font-sans   Manrope — everything in the interface.
+ *   --font-serif  Instrument Serif italic — an accent, used sparingly.
+ *   --font-mono   JetBrains Mono — timecode and script text only.
+ *
+ * Hierarchy comes from weight and size, not from grey. Numbers are set as
+ * numbers (tabular, heavy), not wrapped in pills.
+ */
 
 @layer base {
   :root {
-    --ink: #111111;
-    --ink-soft: #222222;
-    --ink-mid: #333333;
-    --ink-low: #555555;
-    --ink-dim: #888888;
-    --ink-ghost: #bbbbbb;
+    --ink: #0b0b0c;
+    --ink-soft: #1c1c1e;
+    --ink-mid: #3a3a3c;
+    --ink-low: #55555a;
+    --ink-dim: #77777d;
+    --ink-ghost: #b4b4b9;
     --paper: #ffffff;
-    --paper-warm: #f5f3ee;
-    --canvas: #f0eee9;
+    --paper-warm: #f7f6f3;
+    --canvas: #f3f2ef;
+    --line: rgba(11, 11, 12, 0.09);
+
+    --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+    --ease-spring: cubic-bezier(0.34, 1.4, 0.64, 1);
   }
 
   * {
@@ -22,9 +35,13 @@
   }
 
   html {
-    font-family: 'Newsreader', Georgia, serif;
+    font-family: var(--font-sans), system-ui, -apple-system, 'Segoe UI', sans-serif;
+    font-weight: 500;
+    letter-spacing: -0.008em;
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;
+    text-rendering: optimizeLegibility;
+    scroll-behavior: smooth;
   }
 
   body {
@@ -33,54 +50,124 @@
     color: var(--ink);
   }
 
+  ::selection {
+    background: var(--ink);
+    color: var(--paper);
+  }
+
   code,
   pre,
   .font-mono {
-    font-family: 'JetBrains Mono', ui-monospace, monospace;
+    font-family: var(--font-mono), ui-monospace, monospace;
+    letter-spacing: 0;
   }
 
   h1,
   h2,
   h3 {
-    font-family: 'Instrument Serif', Georgia, serif;
-    font-weight: 400;
+    font-family: inherit;
+    font-weight: 700;
+    letter-spacing: -0.025em;
+  }
+
+  /* One focus treatment everywhere. */
+  :focus-visible {
+    outline: 2px solid var(--ink);
+    outline-offset: 2px;
+  }
+  input:focus-visible,
+  textarea:focus-visible,
+  select:focus-visible {
+    outline: none;
   }
 }
 
 @layer utilities {
-  /* Replaces the old glass/blur look with a clean paper surface */
+  /* A plain white surface. The name is historical. */
   .glass {
     background: var(--paper);
-    border: 1px solid rgba(0, 0, 0, 0.1);
+    border: 1px solid var(--line);
+    box-shadow: 0 1px 2px rgba(11, 11, 12, 0.03), 0 12px 32px -24px rgba(11, 11, 12, 0.18);
   }
 
   .glass-strong {
     background: var(--paper);
-    border: 1px solid rgba(0, 0, 0, 0.15);
+    border: 1px solid rgba(11, 11, 12, 0.14);
   }
 
-  /* Mono label — used for tabs, metadata, nav links */
-  .mono-label {
-    font-family: 'JetBrains Mono', ui-monospace, monospace;
-    font-size: 10px;
-    letter-spacing: 0.18em;
-    text-transform: uppercase;
-    font-weight: 500;
+  /* Big headings: heavy and tight. */
+  .display {
+    font-weight: 800;
+    letter-spacing: -0.045em;
+    line-height: 0.98;
   }
 
-  /* Display serif — for major headings */
-  .display-serif {
-    font-family: 'Instrument Serif', Georgia, serif;
+  /* The serif italic, for one word or one line. */
+  .accent-serif {
+    font-family: var(--font-serif), Georgia, serif;
+    font-style: italic;
     font-weight: 400;
+    letter-spacing: -0.015em;
   }
 
-  /* Hairline rule */
-  .hairline {
-    border: none;
-    border-top: 1px solid var(--ink);
+  /* Small label above a group. */
+  .eyebrow {
+    font-size: 11px;
+    font-weight: 700;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: var(--ink-dim);
+  }
+
+  /* Numbers that line up and don't jiggle as they change. */
+  .num {
+    font-variant-numeric: tabular-nums;
+    font-feature-settings: 'tnum' 1;
+  }
+
+  /* A shot number, set like a slate. */
+  .slate {
+    font-variant-numeric: tabular-nums;
+    font-feature-settings: 'tnum' 1;
+    font-weight: 800;
+    letter-spacing: -0.05em;
+    line-height: 0.9;
+  }
+
+  /* Children arrive one after another. */
+  .stagger > * {
+    animation: rise 0.5s var(--ease-out) both;
+  }
+  .stagger > *:nth-child(1) { animation-delay: 0ms; }
+  .stagger > *:nth-child(2) { animation-delay: 45ms; }
+  .stagger > *:nth-child(3) { animation-delay: 90ms; }
+  .stagger > *:nth-child(4) { animation-delay: 135ms; }
+  .stagger > *:nth-child(5) { animation-delay: 180ms; }
+  .stagger > *:nth-child(6) { animation-delay: 225ms; }
+  .stagger > *:nth-child(n + 7) { animation-delay: 270ms; }
+
+  /* A surface that lifts slightly under the pointer. */
+  .lift {
+    transition: transform 0.35s var(--ease-out), box-shadow 0.35s var(--ease-out);
+  }
+  .lift:hover {
+    transform: translateY(-2px);
+    box-shadow: 0 2px 4px rgba(11, 11, 12, 0.04), 0 24px 48px -28px rgba(11, 11, 12, 0.35);
+  }
+
+  /* A light sweep across a filled bar, so progress reads as live. */
+  .sheen {
+    position: relative;
+    overflow: hidden;
+  }
+  .sheen::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.35), transparent);
+    animation: sheen 1.8s ease-in-out infinite;
   }
 }
-
 
 /* Nothing should widen the page past the viewport — a single overflowing child
    (a wide tab row, a long unbroken string) otherwise scrolls the whole layout
@@ -91,6 +178,33 @@ body {
   overflow-x: hidden;
 }
 
+@keyframes rise {
+  from { opacity: 0; transform: translateY(10px); }
+  to { opacity: 1; transform: none; }
+}
+@keyframes fade {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+@keyframes pop {
+  from { opacity: 0; transform: scale(0.96) translateY(6px); }
+  to { opacity: 1; transform: none; }
+}
+/* A frame arriving: soft and slightly large, then sharp. */
+@keyframes develop {
+  from { opacity: 0; filter: blur(14px); transform: scale(1.04); }
+  to { opacity: 1; filter: none; transform: none; }
+}
+@keyframes sheen {
+  from { transform: translateX(-100%); }
+  to { transform: translateX(100%); }
+}
+/* A number changing. */
+@keyframes tick {
+  from { opacity: 0.35; transform: translateY(-0.18em); }
+  to { opacity: 1; transform: none; }
+}
+
 /* Indeterminate progress bar — used only while the real denominator is still
    unknown. A determinate bar takes over the moment the shot count is read. */
 @keyframes indeterminate {
@@ -99,4 +213,20 @@ body {
 }
 .animate-indeterminate {
   animation: indeterminate 1.6s ease-in-out infinite;
+}
+
+/* Movement is decoration here; nothing depends on it. */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-delay: 0ms !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+  .animate-spin,
+  .animate-indeterminate {
+    animation-duration: 1.6s !important;
+  }
 }

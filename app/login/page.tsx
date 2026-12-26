@@ -48,10 +48,12 @@ function LoginForm() {
   return (
     <div className="min-h-screen flex items-center justify-center px-4">
       <div className="w-full max-w-sm">
-        <div className="glass rounded-2xl p-8 shadow-sm">
-          <h1 className="text-2xl font-semibold text-stone-900 mb-1">Loomer</h1>
-          <p className="text-sm text-stone-500 mb-8">
-            {mode === 'signin' ? 'Sign in to continue.' : 'Create your account.'}
+        <div className="glass rounded-3xl p-8 sm:p-10 animate-pop">
+          <h1 className="display text-4xl text-stone-900">
+            {mode === 'signin' ? <>Welcome <span className="accent-serif">back.</span></> : <>Let&rsquo;s get you <span className="accent-serif">rolling.</span></>}
+          </h1>
+          <p className="text-sm text-stone-500 mt-3 mb-8">
+            {mode === 'signin' ? 'Sign in to pick up where you left off.' : 'Script in, storyboard out. It takes a minute.'}
           </p>
 
           <form onSubmit={(e) => { void handleSubmit(e); }} className="space-y-4">
@@ -60,7 +62,7 @@ function LoginForm() {
               placeholder="Email"
               value={email}
               onChange={(e) => setEmail(e.target.value)}
-              className="w-full rounded-xl border border-stone-200 bg-white/70 px-4 py-3 text-sm text-stone-900 placeholder:text-stone-400 focus:outline-none focus:ring-2 focus:ring-stone-400 focus:border-transparent transition-colors"
+              className="w-full rounded-2xl border border-stone-200 bg-white px-4 py-3 text-sm font-medium text-stone-900 placeholder:text-stone-400 placeholder:font-normal hover:border-stone-300 focus:border-stone-900 focus:shadow-[0_0_0_4px_rgba(11,11,12,0.06)] focus:outline-none transition-[border-color,box-shadow] duration-200"
               autoFocus
               autoComplete="email"
               required
@@ -70,7 +72,7 @@ function LoginForm() {
               placeholder={mode === 'signup' ? 'Password (min 8 characters)' : 'Password'}
               value={password}
               onChange={(e) => setPassword(e.target.value)}
-              className="w-full rounded-xl border border-stone-200 bg-white/70 px-4 py-3 text-sm text-stone-900 placeholder:text-stone-400 focus:outline-none focus:ring-2 focus:ring-stone-400 focus:border-transparent transition-colors"
+              className="w-full rounded-2xl border border-stone-200 bg-white px-4 py-3 text-sm font-medium text-stone-900 placeholder:text-stone-400 placeholder:font-normal hover:border-stone-300 focus:border-stone-900 focus:shadow-[0_0_0_4px_rgba(11,11,12,0.06)] focus:outline-none transition-[border-color,box-shadow] duration-200"
               autoComplete={mode === 'signin' ? 'current-password' : 'new-password'}
               minLength={mode === 'signup' ? 8 : undefined}
               required
@@ -81,12 +83,12 @@ function LoginForm() {
                 placeholder="Invite code"
                 value={inviteCode}
                 onChange={(e) => setInviteCode(e.target.value)}
-                className="w-full rounded-xl border border-stone-200 bg-white/70 px-4 py-3 text-sm text-stone-900 placeholder:text-stone-400 focus:outline-none focus:ring-2 focus:ring-stone-400 focus:border-transparent transition-colors"
+                className="w-full rounded-2xl border border-stone-200 bg-white px-4 py-3 text-sm font-medium text-stone-900 placeholder:text-stone-400 placeholder:font-normal hover:border-stone-300 focus:border-stone-900 focus:shadow-[0_0_0_4px_rgba(11,11,12,0.06)] focus:outline-none transition-[border-color,box-shadow] duration-200"
                 required
               />
             )}
             {error && <p className="text-sm text-red-600">{error}</p>}
-            <Button type="submit" className="w-full" disabled={loading}>
+            <Button type="submit" size="lg" className="w-full" disabled={loading}>
               {loading
                 ? (mode === 'signin' ? 'Signing in…' : 'Creating account…')
                 : (mode === 'signin' ? 'Sign in' : 'Create account')}
@@ -96,11 +98,11 @@ function LoginForm() {
           <button
             type="button"
             onClick={() => { setMode((m) => (m === 'signin' ? 'signup' : 'signin')); setError(''); }}
-            className="mt-6 w-full text-center text-xs text-stone-500 hover:text-stone-900 transition-colors"
+            className="mt-6 w-full text-center text-[13px] font-semibold text-stone-500 hover:text-stone-900 transition-colors"
           >
             {mode === 'signin'
-              ? "Don't have an account? Create one"
-              : 'Already have an account? Sign in'}
+              ? 'New here? Create an account'
+              : 'Got an account? Sign in'}
           </button>
         </div>
       </div>

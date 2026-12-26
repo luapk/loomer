@@ -14,21 +14,21 @@ export default function GlobalError({ error }: { error: Error & { digest?: strin
 
   return (
     <html lang="en">
-      <body style={{ margin: 0, fontFamily: 'Georgia, serif', background: '#faf9f7', color: '#1c1917' }}>
+      <body style={{ margin: 0, fontFamily: 'system-ui, -apple-system, "Segoe UI", sans-serif', background: '#f3f2ef', color: '#0b0b0c' }}>
         <div style={{ maxWidth: 480, margin: '18vh auto', padding: '0 24px' }}>
-          <h1 style={{ fontSize: 28, lineHeight: 1.1, margin: 0 }}>Something broke.</h1>
+          <h1 style={{ fontSize: 40, fontWeight: 800, letterSpacing: '-0.04em', lineHeight: 1, margin: 0 }}>Well, that broke.</h1>
           <p style={{ fontSize: 15, lineHeight: 1.6, color: '#57534e' }}>
-            The error has been reported. Reloading usually clears it — your storyboards are saved.
+            We&rsquo;ve been told about it. Your boards are safe, and a reload usually fixes it.
           </p>
           <a
             href="/list"
             style={{
-              display: 'inline-block', marginTop: 8, background: '#1c1917', color: '#fff',
-              padding: '10px 18px', borderRadius: 8, textDecoration: 'none', fontSize: 13,
+              display: 'inline-block', marginTop: 8, background: '#0b0b0c', color: '#fff',
+              padding: '12px 22px', borderRadius: 999, textDecoration: 'none', fontSize: 14, fontWeight: 600,
               fontFamily: 'system-ui, sans-serif',
             }}
           >
-            Back to projects
+            Back to your boards
           </a>
         </div>
       </body>
