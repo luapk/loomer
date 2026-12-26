@@ -4,6 +4,7 @@ import { Prisma } from '@prisma/client';
 import { getDb } from '@/src/lib/db';
 import { requireSession, assertStoryboardAccess } from '@/src/lib/auth';
 import type { ParsedStoryboard } from '@/src/schema/storyboard';
+import { remapBoardShotRefs } from '@/src/lib/shot-renumber';
 
 export const dynamic = 'force-dynamic';
 
@@ -52,9 +53,12 @@ export async function POST(
   if (!row?.parsed_json) {
     return NextResponse.json({ error: 'Storyboard not yet parsed' }, { status: 422 });
   }
-  const board = row.parsed_json as unknown as ParsedStoryboard;
+  const original = row.parsed_json as unknown as ParsedStoryboard;
+  const position = Math.min(parsed.data.position, original.shots.length + 1);
+  // Everything that points at a shot by number — prop state transitions, style
+  // registers, 30° notes — moves with its shot before the list is rebuilt.
+  const board = remapBoardShotRefs(original, { kind: 'insert', position }, original.shots.length);
   const shots = [...board.shots];
-  const position = Math.min(parsed.data.position, shots.length + 1);
 
   // Neighbour (the shot currently before the insertion point, else the first)
   // seeds continuity defaults so the new frame belongs to its scene.
@@ -162,14 +166,15 @@ export async function DELETE(
   if (!row?.parsed_json) {
     return NextResponse.json({ error: 'Storyboard not yet parsed' }, { status: 422 });
   }
-  const board = row.parsed_json as unknown as ParsedStoryboard;
-  const shots = [...board.shots];
-  if (shotNumber > shots.length) {
+  const original = row.parsed_json as unknown as ParsedStoryboard;
+  if (shotNumber > original.shots.length) {
     return NextResponse.json({ error: 'No such shot' }, { status: 404 });
   }
-  if (shots.length === 1) {
+  if (original.shots.length === 1) {
     return NextResponse.json({ error: 'A storyboard needs at least one frame' }, { status: 422 });
   }
+  const board = remapBoardShotRefs(original, { kind: 'delete', shotNumber }, original.shots.length);
+  const shots = [...board.shots];
 
   shots.splice(shotNumber - 1, 1);
   const renumbered = renumber(shots);
@@ -235,13 +240,14 @@ export async function PATCH(
   if (!row?.parsed_json) {
     return NextResponse.json({ error: 'Storyboard not yet parsed' }, { status: 422 });
   }
-  const board = row.parsed_json as unknown as ParsedStoryboard;
-  const shots = [...board.shots];
+  const original = row.parsed_json as unknown as ParsedStoryboard;
   const from = parsed.data.from;
-  const to = Math.min(parsed.data.to, shots.length);
-  if (from > shots.length || from === to) {
+  const to = Math.min(parsed.data.to, original.shots.length);
+  if (from > original.shots.length || from === to) {
     return NextResponse.json({ ok: true, unchanged: true });
   }
+  const board = remapBoardShotRefs(original, { kind: 'reorder', from, to }, original.shots.length);
+  const shots = [...board.shots];
 
   const [moved] = shots.splice(from - 1, 1);
   shots.splice(to - 1, 0, moved!);
