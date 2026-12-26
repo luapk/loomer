@@ -210,6 +210,7 @@ export async function getReferenceStills(
     };
     if (row.synced_url !== null) state.synced_url = row.synced_url;
     if (row.error) state.error = row.error;
+    if (row.made_in) state.made_in = row.made_in as Record<string, string>;
     out[row.entity_id] = state;
   }
   return out;
@@ -222,6 +223,15 @@ export async function upsertReferenceStill(
   entityId: string,
   state: EntityStillState,
 ): Promise<void> {
+  // Written only when the caller supplies it, and only for candidates that
+  // still exist — a status change must not erase the record.
+  const madeIn = state.made_in
+    ? {
+        made_in: Object.fromEntries(
+          Object.entries(state.made_in).filter(([url]) => state.candidates.includes(url)),
+        ) as Prisma.InputJsonValue,
+      }
+    : {};
   await db.referenceStill.upsert({
     where: { storyboard_id_entity_id: { storyboard_id: storyboardId, entity_id: entityId } },
     create: {
@@ -232,6 +242,7 @@ export async function upsertReferenceStill(
       selected: state.selected,
       synced_url: state.synced_url ?? null,
       error: state.error ?? null,
+      ...madeIn,
     },
     update: {
       status: state.status,
@@ -239,6 +250,7 @@ export async function upsertReferenceStill(
       selected: state.selected,
       synced_url: state.synced_url ?? null,
       error: state.error ?? null,
+      ...madeIn,
     },
   });
 }

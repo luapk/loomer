@@ -9,6 +9,8 @@ export interface EntityStillState {
   // "dirty" and sync-prompts will re-analyse it.
   synced_url?: string | null;
   error?: string;
+  /** Candidate URL → the look it was made in. Absent on older stills. */
+  made_in?: Record<string, string>;
 }
 
 export type ReferenceStills = Record<string, EntityStillState>;

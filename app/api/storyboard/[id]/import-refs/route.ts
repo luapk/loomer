@@ -75,6 +75,7 @@ export async function POST(
       status: 'done',
       candidates: still.candidates,
       selected: still.selected,
+      ...(still.made_in ? { made_in: still.made_in } : {}),
     });
     copied.push(entityId);
   }

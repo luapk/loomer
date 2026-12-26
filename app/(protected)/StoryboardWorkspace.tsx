@@ -54,6 +54,7 @@ import type { ContinuityIssue, ContinuityCheckResult } from '@/app/api/storyboar
 import { FrameEditor, type BoardChange } from './FrameEditor';
 import { cutNotes, type CutNote } from '@/src/lib/frame-edit';
 import { masterFor, usesSceneMaster } from '@/src/lib/scene-master';
+import { UPLOADED, describeStyleKey, refsOutOfStyle, styleKey, withMadeIn } from '@/src/lib/ref-style';
 
 type RenderStyle = 'PHOTOREAL' | 'WATERCOLOUR_SKETCH' | 'STYLE_REF';
 
@@ -110,6 +111,10 @@ export function StoryboardWorkspace({ initialStoryboardId }: { initialStoryboard
   const [renderStyle, setRenderStyle] = useState<RenderStyle>('PHOTOREAL');
   // Photoreal only: lay each scene's frames out against its wide shot.
   const [sceneMaster, setSceneMaster] = useState(false);
+  // Reference URL → the look it was made in. Kept apart from refStills because
+  // most updates to an entity's still replace the whole entry.
+  const [refMadeIn, setRefMadeIn] = useState<Record<string, string>>({});
+  const [restyling, setRestyling] = useState(false);
   const [imageModel, setImageModel] = useState<string>('gemini-2.5-flash-image');
   const [availableModels, setAvailableModels] = useState<ImageModel[]>([]);
   const [modelsLoading, setModelsLoading] = useState(false);
@@ -453,6 +458,62 @@ export function StoryboardWorkspace({ initialStoryboardId }: { initialStoryboard
     setState({ ...state, parsedJson: { ...(state.parsedJson as object), shots: next } } as typeof state);
   }
 
+  /** New candidates for an entity were rendered in the board's current look. */
+  function adoptNewCandidates(entityId: string, candidates: string[]) {
+    const known = new Set(refStills[entityId]?.candidates ?? []);
+    const fresh = candidates.filter((url) => !known.has(url));
+    setRefMadeIn((prev) => withMadeIn(prev, fresh, styleKey(renderStyle, styleId)));
+  }
+
+  /**
+   * Re-render approved references that were made in a different look, keeping
+   * the subject. The results arrive as new candidates to approve, so nothing
+   * on the board changes until the user picks one.
+   */
+  async function restyleReferences(storyboardId: string, entityIds: string[]) {
+    setRestyling(true);
+    setNotice(null);
+    // The route reads the look from the saved settings.
+    await fetch(`/api/storyboard/${storyboardId}/settings`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ render_style: renderStyle, image_model: imageModel, style_id: styleId, scene_master: sceneMaster }),
+    }).catch(() => null);
+    let done = 0;
+    let failure: string | null = null;
+    for (const entityId of entityIds) {
+      try {
+        const res = await fetch(`/api/storyboard/${storyboardId}/regen-ref`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ entityId, notes: '', restyle: true }),
+        });
+        if (!res.ok) {
+          const data = (await res.json().catch(() => ({}))) as { error?: string };
+          failure = data.error ?? 'A reference could not be re-rendered.';
+          // Out of credits stops the rest; anything else is one entity's problem.
+          if (res.status === 402) break;
+          continue;
+        }
+        const data = (await res.json()) as { candidates: string[] };
+        adoptNewCandidates(entityId, data.candidates);
+        setRefStills((prev) => ({
+          ...prev,
+          [entityId]: { status: 'done', candidates: data.candidates, selected: prev[entityId]?.selected ?? null },
+        }));
+        done += 1;
+      } catch {
+        failure = 'Network error while re-rendering references.';
+      }
+    }
+    setRestyling(false);
+    setNotice({
+      message: done > 0
+        ? `New versions of ${done} reference${done === 1 ? '' : 's'} are waiting on their cards. Approve the ones you want; the originals stay until you do.${failure ? ` ${failure}` : ''}`
+        : failure ?? 'Nothing was re-rendered.',
+    });
+  }
+
   /** Adopt a change the frame editor saved to the board: cast, or a kept variation. */
   function applyBoardChange(change: BoardChange) {
     const shotNumber = change.shot.shot_number;
@@ -638,6 +699,7 @@ export function StoryboardWorkspace({ initialStoryboardId }: { initialStoryboard
             // A single candidate arrived — show it immediately without waiting for all 4
             const entityId = payload['entityId'] as string;
             const url = payload['url'] as string;
+            setRefMadeIn((prev) => withMadeIn(prev, [url], styleKey(renderStyle, styleId)));
             setRefStills((prev) => {
               const existing = prev[entityId] ?? { status: 'generating', candidates: [], selected: null };
               return {
@@ -1501,6 +1563,22 @@ export function StoryboardWorkspace({ initialStoryboardId }: { initialStoryboard
     }
     return out;
   }, [parsedForStale, shotKeyFrames, refStills, renderStyle, styleId, sceneMaster]);
+  // Whatever the server said each reference was made in.
+  useEffect(() => {
+    const found: Record<string, string> = {};
+    for (const still of Object.values(refStills)) Object.assign(found, still?.made_in ?? {});
+    if (Object.keys(found).length === 0) return;
+    setRefMadeIn((prev) => (Object.entries(found).every(([url, key]) => prev[url] === key) ? prev : { ...prev, ...found }));
+  }, [refStills]);
+  // Approved references made in a different look from the one frames will be rendered in.
+  const refsInOtherStyle = useMemo(
+    () => refsOutOfStyle(
+      Object.fromEntries(Object.entries(refStills).map(([entityId, still]) => [entityId, { selected: still.selected, made_in: refMadeIn }])),
+      styleKey(renderStyle, styleId),
+    ),
+    [refStills, refMadeIn, renderStyle, styleId],
+  );
+
   // Cuts the shot list itself says are worth a look. Cheap, and it is what
   // surfaces an edit to one frame that clashes with the frame next to it.
   const cutNotesByShot = useMemo(() => {
@@ -2256,6 +2334,34 @@ export function StoryboardWorkspace({ initialStoryboardId }: { initialStoryboard
       {/* Images tab */}
       {activeTab === 'images' && isLoaded && 'parsedJson' in state && (
         <div className="space-y-6">
+          {refsInOtherStyle.length > 0 && state.phase !== 'generating_refs' && (
+            <div className="rounded-xl border border-amber-200 bg-amber-50/70 p-4 space-y-2" data-testid="ref-style-notice">
+              <p className="text-sm text-amber-900">
+                <strong>
+                  {refsInOtherStyle.length} approved reference{refsInOtherStyle.length === 1 ? ' was' : 's were'} made in{' '}
+                  {[...new Set(refsInOtherStyle.map((m) => describeStyleKey(m.madeIn, (sid) => savedStyles.find((x) => x.id === sid)?.name ?? null)))].join(' and ')}
+                </strong>
+                , and this board is now set to {describeStyleKey(styleKey(renderStyle, styleId), (sid) => savedStyles.find((x) => x.id === sid)?.name ?? null)}.
+                Frames take their look from the references as well as the style, so expect it to drift from frame to frame.
+              </p>
+              <p className="text-xs text-amber-800">
+                {refsInOtherStyle.map((m) => entityDisplayName(m.entityId)).join(', ')}
+              </p>
+              <Button
+                size="sm"
+                variant="secondary"
+                disabled={restyling}
+                onClick={() => { void restyleReferences(state.id, refsInOtherStyle.map((m) => m.entityId)); }}
+                data-testid="restyle-refs"
+              >
+                {restyling && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
+                Re-render {refsInOtherStyle.length === 1 ? 'it' : `these ${refsInOtherStyle.length}`} in this style, same subject
+              </Button>
+              <p className="text-[11px] text-amber-800/80">
+                Two new versions each, charged as usual. They arrive as candidates to approve; nothing changes until you pick one.
+              </p>
+            </div>
+          )}
           {totalEntities === 0 && state.phase !== 'generating_refs' && (
             <div className="flex flex-col items-center justify-center py-16 text-stone-400 space-y-3">
               <ImageIcon className="h-8 w-8" />
@@ -2271,9 +2377,11 @@ export function StoryboardWorkspace({ initialStoryboardId }: { initialStoryboard
             refStills={refStills}
             onApprove={(entityId, url) => void approveRef(state.id, entityId, url)}
             onUploaded={(entityId, url, candidates) => {
+              setRefMadeIn((prev) => withMadeIn(prev, [url], UPLOADED));
               setRefStills((prev) => ({ ...prev, [entityId]: { status: 'done', candidates, selected: url } }));
             }}
             onFineTuned={(entityId, candidates) => {
+              adoptNewCandidates(entityId, candidates);
               setRefStills((prev) => ({
                 ...prev,
                 [entityId]: { status: 'done', candidates, selected: prev[entityId]?.selected ?? null },
@@ -2288,9 +2396,11 @@ export function StoryboardWorkspace({ initialStoryboardId }: { initialStoryboard
             refStills={refStills}
             onApprove={(entityId, url) => void approveRef(state.id, entityId, url)}
             onUploaded={(entityId, url, candidates) => {
+              setRefMadeIn((prev) => withMadeIn(prev, [url], UPLOADED));
               setRefStills((prev) => ({ ...prev, [entityId]: { status: 'done', candidates, selected: url } }));
             }}
             onFineTuned={(entityId, candidates) => {
+              adoptNewCandidates(entityId, candidates);
               setRefStills((prev) => ({
                 ...prev,
                 [entityId]: { status: 'done', candidates, selected: prev[entityId]?.selected ?? null },
@@ -2305,9 +2415,11 @@ export function StoryboardWorkspace({ initialStoryboardId }: { initialStoryboard
             refStills={refStills}
             onApprove={(entityId, url) => void approveRef(state.id, entityId, url)}
             onUploaded={(entityId, url, candidates) => {
+              setRefMadeIn((prev) => withMadeIn(prev, [url], UPLOADED));
               setRefStills((prev) => ({ ...prev, [entityId]: { status: 'done', candidates, selected: url } }));
             }}
             onFineTuned={(entityId, candidates) => {
+              adoptNewCandidates(entityId, candidates);
               setRefStills((prev) => ({
                 ...prev,
                 [entityId]: { status: 'done', candidates, selected: prev[entityId]?.selected ?? null },

@@ -9,6 +9,7 @@ import { getReferenceStills, upsertReferenceStill } from '@/src/lib/frame-store'
 import type { RefEntity } from '@/src/lib/reference-stills';
 import type { ParsedStoryboard } from '@/src/schema/storyboard';
 import { PHOTOREAL_STYLE } from '@/src/lib/photoreal-style';
+import { styleKey, withMadeIn } from '@/src/lib/ref-style';
 import { debit, refund, imagesCost, InsufficientCreditsError, insufficientPayload } from '@/src/lib/credits';
 
 export const dynamic = 'force-dynamic';
@@ -317,6 +318,7 @@ export async function POST(
             });
             await upsertReferenceStill(db, id, entity.id, {
               status, candidates,
+              made_in: withMadeIn(existing[entity.id]?.made_in, aiCandidates, styleKey(renderStyle, storyboard.style_id)),
               selected: liveRow?.selected ?? existing[entity.id]?.selected ?? null,
               ...(errorMsg ? { error: errorMsg } : {}),
             });

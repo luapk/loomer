@@ -8,6 +8,8 @@ import { loadStyleImages, loadStyleSummary } from '@/src/lib/styles';
 import { debit, refund, imagesCost, InsufficientCreditsError, insufficientPayload } from '@/src/lib/credits';
 import type { ParsedStoryboard } from '@/src/schema/storyboard';
 import { PHOTOREAL_STYLE } from '@/src/lib/photoreal-style';
+import { RESTYLE_IDENTITY_NOTE, styleKey, withMadeIn } from '@/src/lib/ref-style';
+import { fetchImageAsBase64 } from '@/src/lib/shot-render';
 
 export const dynamic = 'force-dynamic';
 export const maxDuration = 300;
@@ -41,9 +43,15 @@ async function generateOneImage(
   model: string,
   prompt: string,
   styleRefImages: { data: string; mimeType: string }[] = [],
+  /** The approved still, when the same subject is being re-rendered in a new look. */
+  identity: { data: string; mimeType: string } | null = null,
 ): Promise<{ data: string; mimeType: string }> {
   // eslint-disable-next-line @typescript-eslint/no-explicit-any -- GoogleGenAI Part type varies by version
   const parts: any[] = [];
+  if (identity) {
+    parts.push({ text: RESTYLE_IDENTITY_NOTE });
+    parts.push({ inlineData: { data: identity.data, mimeType: identity.mimeType } });
+  }
   if (styleRefImages.length > 0) {
     parts.push({ text: '[STYLE REFERENCE — Match this visual style exactly. Reproduce its colour palette, lighting quality, rendering technique, texture, line quality, and overall aesthetic. This image defines the output medium — do NOT copy any characters, objects, locations, or composition from it.]' });
     for (const img of styleRefImages) {
@@ -100,7 +108,9 @@ export async function POST(
   if (accessError) return accessError;
 
 
-  const body = await request.json() as { entityId?: unknown; notes?: unknown };
+  const body = await request.json() as { entityId?: unknown; notes?: unknown; restyle?: unknown };
+  // Re-render the approved still's subject in the board's current look.
+  const restyle = body.restyle === true;
   const entityId = typeof body.entityId === 'string' ? body.entityId : null;
   const notes = typeof body.notes === 'string' ? body.notes.trim() : '';
 
@@ -168,6 +178,18 @@ export async function POST(
 
   const finalPrompt = buildPrompt(enrichedBase, renderStyle, parsed.style_lock, styleSummary);
 
+  let identity: { data: string; mimeType: string } | null = null;
+  if (restyle) {
+    const approved = (await getReferenceStills(db, id))[entityId]?.selected ?? null;
+    identity = approved ? await fetchImageAsBase64(approved) : null;
+    if (!identity) {
+      return NextResponse.json(
+        { error: 'There is no approved reference to re-render for this entity.', code: 'NOTHING_APPROVED' },
+        { status: 422 },
+      );
+    }
+  }
+
   // Charge for both candidates up front; whichever fails is refunded below.
   const CANDIDATES = 2;
   let chargedCredits = 0;
@@ -188,7 +210,7 @@ export async function POST(
   const timestamp = Date.now();
   const results = await Promise.allSettled(
     [0, 1].map(async (j) => {
-      const img = await generateOneImage(ai, model, finalPrompt, styleRefImages);
+      const img = await generateOneImage(ai, model, finalPrompt, styleRefImages, identity);
       const buffer = Buffer.from(img.data, 'base64');
       const ext = img.mimeType === 'image/jpeg' ? 'jpg' : 'png';
       const blob = await put(
@@ -228,6 +250,7 @@ export async function POST(
     status: 'done',
     candidates: mergedCandidates,
     selected: existingEntry?.selected ?? null,
+    made_in: withMadeIn(existingEntry?.made_in, newUrls, styleKey(renderStyle, storyboard.style_id)),
   });
 
   return NextResponse.json({ candidates: mergedCandidates });

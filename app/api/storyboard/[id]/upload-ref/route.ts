@@ -4,6 +4,7 @@ import { getDb } from '@/src/lib/db';
 import { requireSession, assertStoryboardAccess } from '@/src/lib/auth';
 import { getReferenceStills, upsertReferenceStill } from '@/src/lib/frame-store';
 
+import { UPLOADED, withMadeIn } from '@/src/lib/ref-style';
 export const dynamic = 'force-dynamic';
 
 export async function POST(
@@ -59,6 +60,7 @@ export async function POST(
     status: 'done',
     candidates: updatedCandidates,
     selected: blob.url,
+    made_in: withMadeIn(entityState.made_in, [blob.url], UPLOADED),
   });
 
   return NextResponse.json({ url: blob.url, candidates: updatedCandidates });
