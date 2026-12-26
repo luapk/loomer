@@ -1,6 +1,7 @@
 'use client';
 
 import { useState, useEffect, useRef, useCallback } from 'react';
+import { cssAspectRatio, aspectValue } from '@/src/lib/aspect-ratio';
 import {
   Play, Pause, SkipBack, SkipForward, Download, Loader2, Music, X, Blend,
 } from 'lucide-react';
@@ -17,6 +18,8 @@ interface AnimaticProps {
   initialTrimStart?: number;
   /** Per-shot voice-over audio, played as each frame comes up. */
   voiceOvers?: { shot_number: number; url: string }[];
+  /** The board's frame shape, e.g. "2.39:1". Frames are shown cropped to it. */
+  aspectRatio?: string | null;
 }
 
 // ─── Helpers ─────────────────────────────────────────────────────────────────
@@ -63,6 +66,7 @@ export function Animatic({
   initialAudioUrl = null,
   initialTrimStart = 0,
   voiceOvers = [],
+  aspectRatio = null,
 }: AnimaticProps) {
   const [currentIndex, setCurrentIndex] = useState(0);
   const [playing, setPlaying] = useState(false);
@@ -546,13 +550,21 @@ export function Animatic({
         {/* Frame area */}
         <div className="relative w-full aspect-video bg-stone-900 select-none">
           {frameUrl ? (
-            <img
-              src={frameUrl}
-              alt={`${shotLabel} — ${descriptor}`}
-              crossOrigin="anonymous"
-              className="w-full h-full object-cover"
-              draggable={false}
-            />
+            // The player stays 16:9; the frame sits inside it at the board's
+            // own shape, letterboxed or pillarboxed as a projector would.
+            <div className="absolute inset-0 flex items-center justify-center">
+              <img
+                src={frameUrl}
+                alt={`${shotLabel} — ${descriptor}`}
+                crossOrigin="anonymous"
+                className="object-cover"
+                style={{
+                  aspectRatio: cssAspectRatio(aspectRatio),
+                  ...(aspectValue(aspectRatio) >= 16 / 9 ? { width: '100%' } : { height: '100%' }),
+                }}
+                draggable={false}
+              />
+            </div>
           ) : (
             /* Placeholder */
             <div className="absolute inset-0 flex flex-col items-center justify-center gap-2">

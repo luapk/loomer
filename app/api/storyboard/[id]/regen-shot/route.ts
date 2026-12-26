@@ -11,6 +11,7 @@ import { debit, refund, imageCost, InsufficientCreditsError, insufficientPayload
 import type { ParsedStoryboard } from '@/src/schema/storyboard';
 import { buildStoryStateLine } from '@/src/lib/shot-state';
 import { buildShotPrompt, buildStyleDeclaration } from '@/src/lib/shot-prompt';
+import { modelAspectRatio } from '@/src/lib/aspect-ratio';
 import { fetchImageAsBase64, renderShotImage, type LoadedImage } from '@/src/lib/shot-render';
 import { buildScreenBindingLine } from '@/src/lib/screen-binding';
 
@@ -232,6 +233,7 @@ export async function POST(
     );
     img = await renderShotImage({
       ai, model, prompt, styleDeclaration, conditioning, styleRefImages, screenBinding,
+      aspectRatio: modelAspectRatio(parsed.style_lock.aspect_ratio),
     });
   } catch (err) {
     const message = err instanceof Error ? err.message : String(err);

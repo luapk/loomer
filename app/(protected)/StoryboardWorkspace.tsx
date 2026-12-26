@@ -19,6 +19,7 @@ import { VoiceOverPanel, type VoiceOver } from './VoiceOverPanel';
 import { EndCardPanel, type EndCard } from './EndCardPanel';
 import { voiceOverLines } from '@/src/lib/voice-over';
 import { trimToLastCompleteShot } from '@/src/lib/partial-markdown';
+import { cssAspectRatio } from '@/src/lib/aspect-ratio';
 import { WaitCard } from './WaitCard';
 import { GenerationProgress, type ParseStats } from './GenerationProgress';
 
@@ -1122,6 +1123,13 @@ export function StoryboardWorkspace({ initialStoryboardId }: { initialStoryboard
 
   // Approved entities with stripped appearance labels — passed to RegenShotButton
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  // The board's declared frame shape. Frames are rendered on the nearest canvas
+  // the model offers and shown cropped to the exact ratio.
+  const boardAspect: string | null = 'parsedJson' in state
+    ? ((state.parsedJson?.style_lock?.aspect_ratio as string | undefined) ?? null)
+    : null;
+  const frameAspect = cssAspectRatio(boardAspect);
+
   const allParsedEntities: Array<{ id: string; name: string }> = isLoaded && 'parsedJson' in state
     ? [
         // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -1964,10 +1972,11 @@ export function StoryboardWorkspace({ initialStoryboardId }: { initialStoryboard
                       alt={`Shot ${n} — ${shot.descriptor as string}`}
                       loading="lazy"
                       decoding="async"
-                      className="w-full aspect-video object-cover"
+                      className="w-full object-cover"
+                      style={{ aspectRatio: frameAspect }}
                     />
                   ) : (
-                    <div className="w-full aspect-video bg-stone-100 flex items-center justify-center">
+                    <div className="w-full bg-stone-100 flex items-center justify-center" style={{ aspectRatio: frameAspect }}>
                       {frame?.status === 'generating' ? (
                         <div className="flex items-center gap-2 text-stone-400 text-xs">
                           <Loader2 className="h-4 w-4 animate-spin" />
@@ -2291,6 +2300,7 @@ export function StoryboardWorkspace({ initialStoryboardId }: { initialStoryboard
           }
           storyboardTitle={'title' in state ? state.title : 'Untitled'}
           storyboardId={'id' in state ? state.id : undefined}
+          aspectRatio={boardAspect}
           initialAudioUrl={audioUrl}
           initialTrimStart={audioTrimStart}
           voiceOvers={voiceOvers}

@@ -11,6 +11,7 @@ import { debit, refund, imagesCost, InsufficientCreditsError, insufficientPayloa
 import type { ParsedStoryboard } from '@/src/schema/storyboard';
 import { buildStoryStateLine } from '@/src/lib/shot-state';
 import { buildShotPrompt, buildStyleDeclaration } from '@/src/lib/shot-prompt';
+import { modelAspectRatio } from '@/src/lib/aspect-ratio';
 import { fetchImageAsBase64, renderShotImage, type LoadedImage } from '@/src/lib/shot-render';
 import { buildScreenBindingLine } from '@/src/lib/screen-binding';
 
@@ -318,6 +319,7 @@ export async function POST(
                   ai, model, prompt, styleDeclaration,
                   conditioning: conditioningEntities,
                   prevFrame, styleRefImages, screenBinding,
+                  aspectRatio: modelAspectRatio(parsed.style_lock.aspect_ratio),
                 });
 
                 if (!img) {

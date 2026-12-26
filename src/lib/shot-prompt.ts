@@ -13,6 +13,7 @@ import { buildDofLine } from './photoreal-style';
 import { styleTextForShot, buildPhotorealDeclaration } from './style-lock-prompt';
 import { rewriteNegations } from './positive-phrasing';
 import { styleDirective } from './styles';
+import { buildAspectLine } from './aspect-ratio';
 
 export const WATERCOLOUR_STYLE =
   'Pencil sketch with simple watercolour wash. Clean hand-drawn pencil line work, loose gestural marks, flat areas of muted translucent watercolour colour, white paper showing through, minimal detail. Traditional storyboard illustration. No photorealism, no CGI, no digital art. Naturalistic human anatomy and facial proportions throughout — eyes sized as in real life, iris occupying roughly one-third of visible eye height with natural sclera visible on both sides. No enlarged irises, no anime-style or cartoon-style eye exaggeration, no chibi proportions, no Disney-inflated eyes.';
@@ -81,18 +82,21 @@ export function buildShotPrompt({
   // emphasis to an image model and produces the opposite of what it asks for.
   const body = rewriteNegations(keyFramePrompt);
   const stateBlock = storyState ? `\n\n${storyState}` : '';
+  // The frame shape leads, alongside the single-frame guard: both describe the
+  // canvas itself rather than anything in it.
+  const head = `${SINGLE_FRAME_GUARD}\n\n${buildAspectLine(styleLock.aspect_ratio)}`;
 
   if (renderStyle === 'WATERCOLOUR_SKETCH') {
-    return `${SINGLE_FRAME_GUARD}\n\n${grammarLine}Style: ${WATERCOLOUR_STYLE}\n\n${body}${stateBlock}`;
+    return `${head}\n\n${grammarLine}Style: ${WATERCOLOUR_STYLE}\n\n${body}${stateBlock}`;
   }
   if (renderStyle === 'STYLE_REF') {
     // Style declaration is handled separately by the named style's summary;
     // the prompt just carries the grammar guard and key-frame description.
-    return `${SINGLE_FRAME_GUARD}\n\n${grammarLine}${body}${stateBlock}`;
+    return `${head}\n\n${grammarLine}${body}${stateBlock}`;
   }
   const dofLine = grammar ? `${buildDofLine(grammar.scale)} ` : '';
   const styleText = styleTextForShot(styleLock, shotNumber);
-  return `${SINGLE_FRAME_GUARD}\n\n${grammarLine}Style: ${styleText} ${dofLine}\n\n${body}${stateBlock}`;
+  return `${head}\n\n${grammarLine}Style: ${styleText} ${dofLine}\n\n${body}${stateBlock}`;
 }
 
 // Returns a style declaration placed BEFORE reference images so the model

@@ -13,6 +13,7 @@
 
 import { Modality, type GoogleGenAI } from '@google/genai';
 import { conditioningLabel } from './entity-labels';
+import { isAspectConfigRejection } from './aspect-ratio';
 
 export type LoadedImage = { data: string; mimeType: string };
 
@@ -48,6 +49,8 @@ export interface RenderShotInput {
   styleRefImages?: LoadedImage[];
   /** Ties each identity reference to one person on screen — see screen-binding.ts. */
   screenBinding?: string | null;
+  /** Canvas to request — see modelAspectRatio(). Omit to take the model default. */
+  aspectRatio?: string | null;
 }
 
 const STYLE_REFERENCE_NOTE =
@@ -74,6 +77,7 @@ export async function renderShotImage({
   prevFrame = null,
   styleRefImages = [],
   screenBinding = null,
+  aspectRatio = null,
 }: RenderShotInput): Promise<LoadedImage | null> {
   // eslint-disable-next-line @typescript-eslint/no-explicit-any -- GoogleGenAI Part type varies by version
   const parts: any[] = [];
@@ -104,13 +108,21 @@ export async function renderShotImage({
 
   parts.push({ text: prompt });
 
+  // Without an explicit canvas the model takes its shape from the input
+  // images, so frames on one board came out in whatever shape their
+  // references happened to be.
+  let canvas = aspectRatio;
+
   const delays = [5000, 15000, 30000];
   for (let attempt = 0; attempt <= delays.length; attempt++) {
     try {
       const response = await ai.models.generateContent({
         model,
         contents: [{ role: 'user', parts }],
-        config: { responseModalities: [Modality.IMAGE] },
+        config: {
+          responseModalities: [Modality.IMAGE],
+          ...(canvas ? { imageConfig: { aspectRatio: canvas } } : {}),
+        },
       });
       for (const part of response.candidates?.[0]?.content?.parts ?? []) {
         if (part.inlineData?.data) {
@@ -123,6 +135,13 @@ export async function renderShotImage({
       return null;
     } catch (err) {
       const msg = err instanceof Error ? err.message : String(err);
+      // A model that does not offer this canvas must not cost the frame: drop
+      // the setting and go again. The prompt still states the frame format.
+      if (canvas && isAspectConfigRejection(msg)) {
+        canvas = null;
+        attempt -= 1;
+        continue;
+      }
       const msgLower = msg.toLowerCase();
       const isSpendingCap = msgLower.includes('spending cap') || (msgLower.includes('monthly') && msgLower.includes('cap'));
       const is403 = msg.includes('"code":403') || msg.includes('status: 403') || msg.includes('HTTP 403');
