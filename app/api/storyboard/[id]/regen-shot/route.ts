@@ -1,219 +1,21 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { GoogleGenAI, Modality } from '@google/genai';
+import { GoogleGenAI } from '@google/genai';
 import { put } from '@vercel/blob';
 import { getDb } from '@/src/lib/db';
 import { requireSession, assertStoryboardAccess } from '@/src/lib/auth';
-import { loadStyleSummary, styleDirective } from '@/src/lib/styles';
+import { loadStyleSummary } from '@/src/lib/styles';
 import { isVoiceOnlyCharacter } from '@/src/lib/character-identity';
 import { uniqueVisualLabels, conditioningLabel } from '@/src/lib/entity-labels';
 import { getReferenceStills, upsertShotFrame } from '@/src/lib/frame-store';
 import { debit, refund, imageCost, InsufficientCreditsError, insufficientPayload } from '@/src/lib/credits';
 import type { ParsedStoryboard } from '@/src/schema/storyboard';
-import { buildDofLine } from '@/src/lib/photoreal-style';
-import { styleTextForShot, buildPhotorealDeclaration } from '@/src/lib/style-lock-prompt';
 import { buildStoryStateLine } from '@/src/lib/shot-state';
-import { rewriteNegations } from '@/src/lib/positive-phrasing';
+import { buildShotPrompt, buildStyleDeclaration } from '@/src/lib/shot-prompt';
+import { fetchImageAsBase64, renderShotImage, type LoadedImage } from '@/src/lib/shot-render';
 import { buildScreenBindingLine } from '@/src/lib/screen-binding';
 
 export const dynamic = 'force-dynamic';
 export const maxDuration = 300;
-
-// ---------------------------------------------------------------------------
-// Style helpers (duplicated from generate-shots — do NOT import from there)
-// ---------------------------------------------------------------------------
-
-const WATERCOLOUR_STYLE =
-  'Pencil sketch with simple watercolour wash. Clean hand-drawn pencil line work, loose gestural marks, flat areas of muted translucent watercolour colour, white paper showing through, minimal detail. Traditional storyboard illustration. No photorealism, no CGI, no digital art. Naturalistic human anatomy and facial proportions throughout — eyes sized as in real life, iris occupying roughly one-third of visible eye height with natural sclera visible on both sides. No enlarged irises, no anime-style or cartoon-style eye exaggeration, no chibi proportions, no Disney-inflated eyes.';
-
-
-// Single-frame guard — see generate-shots/route.ts for rationale.
-const SINGLE_FRAME_GUARD =
-  'Render ONE single continuous frame — a single photographic moment in a single location. ' +
-  'DO NOT produce a split-screen, diptych, side-by-side panels, before/after panels, inset images, ' +
-  'picture-in-picture, collage, or any multi-panel layout. DO NOT add text overlays, captions, or labels. ' +
-  'If the description below mentions a "match cut", "intercut", "meanwhile", or another shot/timeline, ' +
-  'ignore that editorial language entirely and depict ONLY this one shot\'s frozen moment.';
-
-// Restates the shot's cinematic grammar as the compositional authority, so
-// framing decisions come from the storyboard skill's grammar — not from the
-// perspective/geometry of whichever reference image happens to be attached.
-function buildGrammarLine(grammar: ParsedStoryboard['shots'][number]['grammar']): string {
-  const bits = [
-    `shot size ${grammar.scale}`,
-    `camera angle ${grammar.angle}`,
-    `lens ${grammar.lens}`,
-    `screen direction ${grammar.screen_direction}`,
-  ];
-  // Spatial staging comes from the storyboard skill's film grammar — the
-  // triangle system, line of interest, and 30-degree adjacency. Stating it
-  // explicitly (with the rules it implies) is what keeps character-to-camera
-  // and character-to-character geography consistent across cuts.
-  const staging = [
-    grammar.line_of_interest ? `The line of interest (axis) runs: ${grammar.line_of_interest}.` : '',
-    grammar.triangle_position ? `Camera position in the triangle system: ${grammar.triangle_position}.` : '',
-    grammar.thirty_degree_check ? `Relation to adjacent shots: ${grammar.thirty_degree_check}.` : '',
-  ].filter(Boolean).join(' ');
-  return (
-    `CAMERA GRAMMAR (authoritative — the frame's composition, perspective, and camera placement MUST follow this, never the geometry of any reference image): ${bits.join(', ')}.\n` +
-    `SPATIAL STAGING (authoritative — classical film grammar, obey exactly): ${staging} ` +
-    'Apply the 180-degree rule: the camera stays on its established side of the line of interest, so every character holds the SAME screen side (left/right) and the SAME eyeline direction they hold in adjacent shots of this scene. ' +
-    'Characters looking at each other must have opposing eyelines (one looks frame-left, the other frame-right). ' +
-    'Foreground/background depth, relative distances between characters, and their positions within the set must stay consistent with the described geography — never mirror, flip, or restage the scene.'
-  );
-}
-
-interface ShotPromptOptions {
-  keyFramePrompt: string;
-  renderStyle: string;
-  styleLock: ParsedStoryboard['style_lock'];
-  shotNumber?: number;
-  grammar?: ParsedStoryboard['shots'][number]['grammar'];
-  storyState?: string;
-}
-
-function buildShotPrompt({
-  keyFramePrompt,
-  renderStyle,
-  styleLock,
-  shotNumber,
-  grammar,
-  storyState,
-}: ShotPromptOptions): string {
-  const grammarLine = grammar ? `${buildGrammarLine(grammar)}\n\n` : '';
-  const body = rewriteNegations(keyFramePrompt);
-  const stateBlock = storyState ? `\n\n${storyState}` : '';
-
-  if (renderStyle === 'WATERCOLOUR_SKETCH') {
-    return `${SINGLE_FRAME_GUARD}\n\n${grammarLine}Style: ${WATERCOLOUR_STYLE}\n\n${body}${stateBlock}`;
-  }
-  if (renderStyle === 'STYLE_REF') {
-    // Style comes from the named style's written summary. Emitting a photoreal
-    // block here would contradict it outright.
-    return `${SINGLE_FRAME_GUARD}\n\n${grammarLine}${body}${stateBlock}`;
-  }
-  const dofLine = grammar ? `${buildDofLine(grammar.scale)} ` : '';
-  const styleText = styleTextForShot(styleLock, shotNumber);
-  return `${SINGLE_FRAME_GUARD}\n\n${grammarLine}Style: ${styleText} ${dofLine}\n\n${body}${stateBlock}`;
-}
-
-function buildStyleDeclaration(
-  renderStyle: string,
-  styleLock: ParsedStoryboard['style_lock'],
-  shotNumber?: number,
-  grammar?: ParsedStoryboard['shots'][number]['grammar'],
-  styleSummary: string | null = null,
-): string {
-  if (renderStyle === 'WATERCOLOUR_SKETCH') {
-    return `OUTPUT STYLE (mandatory): ${WATERCOLOUR_STYLE} Every element in the output MUST conform to this style — including characters and locations taken from reference images.`;
-  }
-  if (renderStyle === 'STYLE_REF') {
-    return styleDirective(styleSummary);
-  }
-  return buildPhotorealDeclaration(styleLock, shotNumber, grammar?.scale);
-}
-
-// ---------------------------------------------------------------------------
-// Conditioning image helper (duplicated from generate-shots)
-// ---------------------------------------------------------------------------
-
-async function fetchImageAsBase64(
-  url: string,
-): Promise<{ data: string; mimeType: string } | null> {
-  try {
-    const res = await fetch(url);
-    if (!res.ok) return null;
-    const contentType = res.headers.get('content-type') ?? 'image/jpeg';
-    const mimeType = contentType.split(';')[0]?.trim() ?? 'image/jpeg';
-    const arrayBuffer = await res.arrayBuffer();
-    const data = Buffer.from(arrayBuffer).toString('base64');
-    return { data, mimeType };
-  } catch {
-    // Don't fail the whole shot if a ref fetch fails.
-    return null;
-  }
-}
-
-// ---------------------------------------------------------------------------
-// Shot generation (duplicated from generate-shots)
-// ---------------------------------------------------------------------------
-
-async function generateOneShot(
-  ai: GoogleGenAI,
-  model: string,
-  prompt: string,
-  styleDeclaration: string,
-  conditioningEntities: { name: string; url: string }[],
-  _prevFrameResult: null = null,
-  styleRefImages: { data: string; mimeType: string }[] = [],
-  screenBinding: string | null = null,
-): Promise<{ data: string; mimeType: string } | null> {
-  const entityResults = await Promise.all(
-    conditioningEntities.map((e) => fetchImageAsBase64(e.url)),
-  );
-
-  const loadedEntities = conditioningEntities
-    .map((e, i) => ({ name: e.name, img: entityResults[i] ?? null }))
-    .filter((e): e is { name: string; img: { data: string; mimeType: string } } => e.img !== null);
-
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any -- GoogleGenAI Part type varies by version
-  const parts: any[] = [];
-
-  // Style declaration first — anchors the output medium before the model sees
-  // any photographic reference images.
-  parts.push({ text: styleDeclaration });
-
-  // Style reference image (STYLE_REF mode) — injected after the style declaration.
-  if (styleRefImages.length > 0) {
-    parts.push({ text: '[STYLE REFERENCE — LOOK ONLY, LOWEST CONTENT PRIORITY. Reproduce the colour palette, lighting quality, rendering technique, texture, line quality and overall aesthetic of the image(s) below. They define HOW the frame is rendered and NOTHING about what it contains. Do NOT take any character, face, body, costume, object, location or composition from them. Where a style image and an identity reference disagree about how something LOOKS AS A THING, the identity reference always wins; the style images only govern the medium.]' });
-    for (const img of styleRefImages) {
-      parts.push({ inlineData: { data: img.data, mimeType: img.mimeType } });
-    }
-  }
-
-  if (loadedEntities.length > 0) {
-    parts.push({ text: '[IDENTITY REFERENCES: The labelled images below define ONLY the visual appearance of each entity — its shape, colour, texture, materials, and distinguishing features. Extract this visual identity and render it in the OUTPUT STYLE declared above. DO NOT copy the spatial position, orientation, camera angle, perspective geometry, or compositional arrangement from any reference image. The shot description governs ALL composition — where entities are placed, which direction they face, how the camera frames the scene. References answer "what does it look like?" only; the shot prompt answers "how is the scene composed?". DISREGARD any colour, material, or appearance adjective in the prompt text for these entities — the reference image overrides it. Do NOT copy the photographic medium of the references.]' });
-    for (const { name, img } of loadedEntities) {
-      parts.push({ text: `[Reference — ${conditioningLabel(name)}:]` });
-      parts.push({ inlineData: { data: img.data, mimeType: img.mimeType } });
-    }
-  }
-
-  // Immediately after the references, while their labels are still the most
-  // recent thing in context.
-  if (screenBinding) parts.push({ text: screenBinding });
-
-  parts.push({ text: prompt });
-
-  const delays = [5000, 15000, 30000];
-  for (let attempt = 0; attempt <= delays.length; attempt++) {
-    try {
-      const response = await ai.models.generateContent({
-        model,
-        contents: [{ role: 'user', parts }],
-        config: { responseModalities: [Modality.IMAGE] },
-      });
-      for (const part of response.candidates?.[0]?.content?.parts ?? []) {
-        if (part.inlineData?.data) {
-          return {
-            data: part.inlineData.data,
-            mimeType: part.inlineData.mimeType ?? 'image/jpeg',
-          };
-        }
-      }
-      return null;
-    } catch (err) {
-      // Only 429 (rate limit) is transient — 400s are deterministic and
-      // retrying them just wastes up to 50s per attempt chain.
-      const is429 = err instanceof Error && err.message.includes('"code":429');
-      if (is429 && attempt < delays.length) {
-        await new Promise((r) => setTimeout(r, delays[attempt]!));
-        continue;
-      }
-      throw err;
-    }
-  }
-  return null;
-}
 
 // ---------------------------------------------------------------------------
 // Request body type
@@ -390,7 +192,7 @@ export async function POST(
   // summary carries the rest of the style.
   // Deliberately empty — see generate-shots. Style travels as text in
   // STYLE_REF mode so identity references are the only images in the prompt.
-  const styleRefImages: { data: string; mimeType: string }[] = [];
+  const styleRefImages: LoadedImage[] = [];
   const styleSummary = renderStyle === 'STYLE_REF'
     ? await loadStyleSummary(db, storyboard)
     : null;
@@ -421,7 +223,16 @@ export async function POST(
 
   let img: { data: string; mimeType: string } | null;
   try {
-    img = await generateOneShot(ai, model, prompt, styleDeclaration, conditioningEntities, null, styleRefImages, screenBinding);
+    // A reference that fails to load is dropped rather than failing the frame.
+    const loaded = await Promise.all(
+      conditioningEntities.map(async (e) => ({ name: e.name, img: await fetchImageAsBase64(e.url) })),
+    );
+    const conditioning = loaded.filter(
+      (e): e is { name: string; img: LoadedImage } => e.img !== null,
+    );
+    img = await renderShotImage({
+      ai, model, prompt, styleDeclaration, conditioning, styleRefImages, screenBinding,
+    });
   } catch (err) {
     const message = err instanceof Error ? err.message : String(err);
     await refundCharge(`Shot ${shotNumber} regen failed`);

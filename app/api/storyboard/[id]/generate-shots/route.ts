@@ -1,18 +1,17 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { GoogleGenAI, Modality } from '@google/genai';
+import { GoogleGenAI } from '@google/genai';
 import { put } from '@vercel/blob';
 import { getDb } from '@/src/lib/db';
 import { requireSession, assertStoryboardAccess } from '@/src/lib/auth';
-import { loadStyleSummary, styleDirective } from '@/src/lib/styles';
+import { loadStyleSummary } from '@/src/lib/styles';
 import { isVoiceOnlyCharacter } from '@/src/lib/character-identity';
 import { uniqueVisualLabels, conditioningLabel } from '@/src/lib/entity-labels';
 import { getReferenceStills, getShotFrames, upsertShotFrame } from '@/src/lib/frame-store';
 import { debit, refund, imagesCost, InsufficientCreditsError, insufficientPayload } from '@/src/lib/credits';
 import type { ParsedStoryboard } from '@/src/schema/storyboard';
-import { buildDofLine } from '@/src/lib/photoreal-style';
-import { styleTextForShot, buildPhotorealDeclaration } from '@/src/lib/style-lock-prompt';
 import { buildStoryStateLine } from '@/src/lib/shot-state';
-import { rewriteNegations } from '@/src/lib/positive-phrasing';
+import { buildShotPrompt, buildStyleDeclaration } from '@/src/lib/shot-prompt';
+import { fetchImageAsBase64, renderShotImage, type LoadedImage } from '@/src/lib/shot-render';
 import { buildScreenBindingLine } from '@/src/lib/screen-binding';
 
 export const dynamic = 'force-dynamic';
@@ -25,110 +24,6 @@ export const maxDuration = 800;
 // Re-exported for older imports — the canonical definition lives in frame-store.
 export type { ShotKeyFrames } from '@/src/lib/frame-store';
 import type { ShotKeyFrames } from '@/src/lib/frame-store';
-
-// ---------------------------------------------------------------------------
-// Style helpers
-// ---------------------------------------------------------------------------
-
-const WATERCOLOUR_STYLE =
-  'Pencil sketch with simple watercolour wash. Clean hand-drawn pencil line work, loose gestural marks, flat areas of muted translucent watercolour colour, white paper showing through, minimal detail. Traditional storyboard illustration. No photorealism, no CGI, no digital art. Naturalistic human anatomy and facial proportions throughout — eyes sized as in real life, iris occupying roughly one-third of visible eye height with natural sclera visible on both sides. No enlarged irises, no anime-style or cartoon-style eye exaggeration, no chibi proportions, no Disney-inflated eyes.';
-
-
-// Single-frame guard prepended to every shot prompt. A key_frame_prompt that
-// carries editorial cross-cut language ("match cut", "intercut", references to
-// a parallel timeline) makes Gemini render a diptych. This guard forces a
-// single continuous frame regardless of what the prompt text implies.
-const SINGLE_FRAME_GUARD =
-  'Render ONE single continuous frame — a single photographic moment in a single location. ' +
-  'DO NOT produce a split-screen, diptych, side-by-side panels, before/after panels, inset images, ' +
-  'picture-in-picture, collage, or any multi-panel layout. DO NOT add text overlays, captions, or labels. ' +
-  'If the description below mentions a "match cut", "intercut", "meanwhile", or another shot/timeline, ' +
-  'ignore that editorial language entirely and depict ONLY this one shot\'s frozen moment.';
-
-// Restates the shot's cinematic grammar as the compositional authority, so
-// framing decisions come from the storyboard skill's grammar — not from the
-// perspective/geometry of whichever reference image happens to be attached.
-function buildGrammarLine(grammar: ParsedStoryboard['shots'][number]['grammar']): string {
-  const bits = [
-    `shot size ${grammar.scale}`,
-    `camera angle ${grammar.angle}`,
-    `lens ${grammar.lens}`,
-    `screen direction ${grammar.screen_direction}`,
-  ];
-  // Spatial staging comes from the storyboard skill's film grammar — the
-  // triangle system, line of interest, and 30-degree adjacency. Stating it
-  // explicitly (with the rules it implies) is what keeps character-to-camera
-  // and character-to-character geography consistent across cuts.
-  const staging = [
-    grammar.line_of_interest ? `The line of interest (axis) runs: ${grammar.line_of_interest}.` : '',
-    grammar.triangle_position ? `Camera position in the triangle system: ${grammar.triangle_position}.` : '',
-    grammar.thirty_degree_check ? `Relation to adjacent shots: ${grammar.thirty_degree_check}.` : '',
-  ].filter(Boolean).join(' ');
-  return (
-    `CAMERA GRAMMAR (authoritative — the frame's composition, perspective, and camera placement MUST follow this, never the geometry of any reference image): ${bits.join(', ')}.\n` +
-    `SPATIAL STAGING (authoritative — classical film grammar, obey exactly): ${staging} ` +
-    'Apply the 180-degree rule: the camera stays on its established side of the line of interest, so every character holds the SAME screen side (left/right) and the SAME eyeline direction they hold in adjacent shots of this scene. ' +
-    'Characters looking at each other must have opposing eyelines (one looks frame-left, the other frame-right). ' +
-    'Foreground/background depth, relative distances between characters, and their positions within the set must stay consistent with the described geography — never mirror, flip, or restage the scene.'
-  );
-}
-
-interface ShotPromptOptions {
-  keyFramePrompt: string;
-  renderStyle: string;
-  styleLock: ParsedStoryboard['style_lock'];
-  /** Drives register selection within the style lock. */
-  shotNumber?: number;
-  grammar?: ParsedStoryboard['shots'][number]['grammar'];
-  /** What must be visibly true in this frame — see src/lib/shot-state.ts. */
-  storyState?: string;
-}
-
-function buildShotPrompt({
-  keyFramePrompt,
-  renderStyle,
-  styleLock,
-  shotNumber,
-  grammar,
-  storyState,
-}: ShotPromptOptions): string {
-  const grammarLine = grammar ? `${buildGrammarLine(grammar)}\n\n` : '';
-  // Negated performance direction ("he is not smiling yet") reads as topic
-  // emphasis to an image model and produces the opposite of what it asks for.
-  const body = rewriteNegations(keyFramePrompt);
-  const stateBlock = storyState ? `\n\n${storyState}` : '';
-
-  if (renderStyle === 'WATERCOLOUR_SKETCH') {
-    return `${SINGLE_FRAME_GUARD}\n\n${grammarLine}Style: ${WATERCOLOUR_STYLE}\n\n${body}${stateBlock}`;
-  }
-  if (renderStyle === 'STYLE_REF') {
-    // Style declaration is handled separately by the named style's summary;
-    // the prompt just carries the grammar guard and key-frame description.
-    return `${SINGLE_FRAME_GUARD}\n\n${grammarLine}${body}${stateBlock}`;
-  }
-  const dofLine = grammar ? `${buildDofLine(grammar.scale)} ` : '';
-  const styleText = styleTextForShot(styleLock, shotNumber);
-  return `${SINGLE_FRAME_GUARD}\n\n${grammarLine}Style: ${styleText} ${dofLine}\n\n${body}${stateBlock}`;
-}
-
-// Returns a style declaration placed BEFORE reference images so the model
-// anchors to the output medium before it sees any photographic references.
-// STYLE_REF mode uses the named style's written summary — see generateOneShot.
-function buildStyleDeclaration(
-  renderStyle: string,
-  styleLock: ParsedStoryboard['style_lock'],
-  shotNumber?: number,
-  grammar?: ParsedStoryboard['shots'][number]['grammar'],
-  styleSummary: string | null = null,
-): string {
-  if (renderStyle === 'WATERCOLOUR_SKETCH') {
-    return `OUTPUT STYLE (mandatory): ${WATERCOLOUR_STYLE} Every element in the output MUST conform to this style — including characters and locations taken from reference images.`;
-  }
-  if (renderStyle === 'STYLE_REF') {
-    return styleDirective(styleSummary);
-  }
-  return buildPhotorealDeclaration(styleLock, shotNumber, grammar?.scale);
-}
 
 // ---------------------------------------------------------------------------
 // Scene grouping — consecutive shots sharing the same location_id form a scene.
@@ -154,134 +49,6 @@ function groupByScene(
   }
   if (current.length > 0) scenes.push(current);
   return scenes;
-}
-
-// ---------------------------------------------------------------------------
-// Conditioning image helper
-// ---------------------------------------------------------------------------
-
-async function fetchImageAsBase64(
-  url: string,
-): Promise<{ data: string; mimeType: string } | null> {
-  try {
-    const res = await fetch(url);
-    if (!res.ok) return null;
-    const contentType = res.headers.get('content-type') ?? 'image/jpeg';
-    const mimeType = contentType.split(';')[0]?.trim() ?? 'image/jpeg';
-    const arrayBuffer = await res.arrayBuffer();
-    const data = Buffer.from(arrayBuffer).toString('base64');
-    return { data, mimeType };
-  } catch {
-    return null;
-  }
-}
-
-// ---------------------------------------------------------------------------
-// Shot generation
-// ---------------------------------------------------------------------------
-
-async function generateOneShot(
-  ai: GoogleGenAI,
-  model: string,
-  prompt: string,
-  styleDeclaration: string,
-  // Conditioning images are prefetched once per run (not per shot) and passed
-  // in already loaded — see the imageCache in the route handler.
-  conditioningEntities: { name: string; img: { data: string; mimeType: string } }[],
-  // prevFrameUrl is only used in WATERCOLOUR_SKETCH mode. In photoreal mode the
-  // output medium matches the prevFrame medium, so Gemini composites the content
-  // rather than reading it as a spatial reference. The style mismatch in
-  // watercolour mode acts as a natural barrier against this.
-  prevFrameUrl: string | null,
-  // styleRefImages are used in STYLE_REF mode — injected first as style-only
-  // conditioning images before any identity references. A named style carries
-  // up to 4.
-  styleRefImages: { data: string; mimeType: string }[] = [],
-  // Ties each identity reference to one person on screen. Multi-character
-  // frames are where identity fails — see src/lib/screen-binding.ts.
-  screenBinding: string | null = null,
-): Promise<{ data: string; mimeType: string } | null> {
-  const prevFrameResult = prevFrameUrl ? await fetchImageAsBase64(prevFrameUrl) : null;
-
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any -- GoogleGenAI Part type varies by version
-  const parts: any[] = [];
-
-  // Style declaration comes FIRST — before any images — so the model anchors to
-  // the output medium before it sees photographic references.
-  parts.push({ text: styleDeclaration });
-
-  // Style reference image (STYLE_REF mode) — injected immediately after the
-  // style declaration so the medium is locked before identity refs are shown.
-  if (styleRefImages.length > 0) {
-    parts.push({ text: '[STYLE REFERENCE — LOOK ONLY, LOWEST CONTENT PRIORITY. Reproduce the colour palette, lighting quality, rendering technique, texture, line quality and overall aesthetic of the image(s) below. They define HOW the frame is rendered and NOTHING about what it contains. Do NOT take any character, face, body, costume, object, location or composition from them. Where a style image and an identity reference disagree about how something LOOKS AS A THING, the identity reference always wins; the style images only govern the medium.]' });
-    for (const img of styleRefImages) {
-      parts.push({ inlineData: { data: img.data, mimeType: img.mimeType } });
-    }
-  }
-
-  // Spatial continuity reference — only used in watercolour mode where the
-  // pencil-sketch output style is sufficiently different from a photographic
-  // prevFrame that Gemini reads positions without compositing content.
-  if (prevFrameResult) {
-    parts.push({ text: '[SPATIAL LAYOUT REFERENCE — DO NOT COPY CONTENT: The image below is the immediately preceding shot in this scene. DO NOT reproduce, embed, overlay, inset, or include ANY visual content from it in your output. DO NOT use it as a source of characters, objects, backgrounds, colours, or style. Read it ONLY for: (1) which screen-side each character occupies (left vs right of frame), (2) eyeline directions, (3) positions of major environmental elements. Your output image must contain ONLY what the following shot description specifies.]' });
-    parts.push({ inlineData: { data: prevFrameResult.data, mimeType: prevFrameResult.mimeType } });
-  }
-
-  // Named identity references.
-  if (conditioningEntities.length > 0) {
-    parts.push({ text: '[IDENTITY REFERENCES: The labelled images below define ONLY the visual appearance of each entity — its shape, colour, texture, materials, and distinguishing features. Extract this visual identity and render it in the OUTPUT STYLE declared above. DO NOT copy the spatial position, orientation, camera angle, perspective geometry, or compositional arrangement from any reference image. The shot description governs ALL composition — where entities are placed, which direction they face, how the camera frames the scene. References answer "what does it look like?" only; the shot prompt answers "how is the scene composed?". DISREGARD any colour, material, or appearance adjective in the prompt text for these entities — the reference image overrides it. Do NOT copy the photographic medium of the references.]' });
-    for (const { name, img } of conditioningEntities) {
-      parts.push({ text: `[Reference — ${conditioningLabel(name)}:]` });
-      parts.push({ inlineData: { data: img.data, mimeType: img.mimeType } });
-    }
-  }
-
-  // Immediately after the references, while their labels are still the most
-  // recent thing in context.
-  if (screenBinding) parts.push({ text: screenBinding });
-
-  parts.push({ text: prompt });
-
-  const delays = [5000, 15000, 30000];
-  for (let attempt = 0; attempt <= delays.length; attempt++) {
-    try {
-      const response = await ai.models.generateContent({
-        model,
-        contents: [{ role: 'user', parts }],
-        config: { responseModalities: [Modality.IMAGE] },
-      });
-      for (const part of response.candidates?.[0]?.content?.parts ?? []) {
-        if (part.inlineData?.data) {
-          return {
-            data: part.inlineData.data,
-            mimeType: part.inlineData.mimeType ?? 'image/jpeg',
-          };
-        }
-      }
-      return null;
-    } catch (err) {
-      const msg = err instanceof Error ? err.message : String(err);
-      const msgLower = msg.toLowerCase();
-      const isSpendingCap = msgLower.includes('spending cap') || (msgLower.includes('monthly') && msgLower.includes('cap'));
-      const is403 = msg.includes('"code":403') || msg.includes('status: 403') || msg.includes('HTTP 403');
-      const mentionsBilling = msgLower.includes('billing') || msgLower.includes('payment');
-      const isHardBlock = is403 || mentionsBilling || isSpendingCap;
-      const is429 = msg.includes('"code":429') || msg.includes('status: 429') || msg.includes('HTTP 429');
-      const isRateLimit = is429 && !isHardBlock;
-      if (isRateLimit && attempt < delays.length) {
-        await new Promise((r) => setTimeout(r, delays[attempt]!));
-        continue;
-      }
-      if (isHardBlock) {
-        const hint = isSpendingCap
-          ? 'Monthly spending cap exceeded — raise or remove the cap at aistudio.google.com (Billing → Manage spending).'
-          : 'Google AI quota/billing error — check your plan at ai.google.dev.';
-        throw new Error(`${hint} Raw: ${msg}`);
-      }
-      throw err;
-    }
-  }
-  return null;
 }
 
 // ---------------------------------------------------------------------------
@@ -334,7 +101,7 @@ export async function POST(
   // written summary), and the only images in a shot prompt are identity
   // references. Reference stills still use the images: nothing competes there,
   // and they carry the look into every character before shots are rendered.
-  const styleRefImages: { data: string; mimeType: string }[] = [];
+  const styleRefImages: LoadedImage[] = [];
   const styleSummary = renderStyle === 'STYLE_REF'
     ? await loadStyleSummary(db, storyboard)
     : null;
@@ -544,8 +311,14 @@ export async function POST(
                 // prevFrame spatial continuity is only safe in watercolour mode —
                 // in photoreal mode Gemini composites the image content rather than
                 // reading it as a spatial reference.
-                const prevFrameForShot = renderStyle === 'WATERCOLOUR_SKETCH' ? prevShotUrl : null;
-                const img = await generateOneShot(ai, model, prompt, styleDeclaration, conditioningEntities, prevFrameForShot, styleRefImages, screenBinding);
+                const prevFrame = renderStyle === 'WATERCOLOUR_SKETCH' && prevShotUrl
+                  ? await fetchImageAsBase64(prevShotUrl)
+                  : null;
+                const img = await renderShotImage({
+                  ai, model, prompt, styleDeclaration,
+                  conditioning: conditioningEntities,
+                  prevFrame, styleRefImages, screenBinding,
+                });
 
                 if (!img) {
                   const durationMs = Date.now() - shotStart;
