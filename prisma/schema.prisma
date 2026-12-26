@@ -97,6 +97,12 @@ model Storyboard {
   audio_trim_start  Float            @default(0)
   // ElevenLabs voice chosen for this board's voice-over (see src/lib/elevenlabs.ts).
   vo_voice          String?
+  // Two-pass writing (see src/lib/writing-plan.ts). writing_plan is pass 1's
+  // markdown — bible, shot list, scene geography, audit — and stays editable
+  // until the shots are written against it. Null on boards written in one pass.
+  writing_plan      String?          @db.Text
+  // Token usage and timings for the writing requests, for diagnosing latency.
+  writing_meta      Json?
   created_at        DateTime         @default(now())
   updated_at      DateTime         @updatedAt
 
@@ -104,9 +110,30 @@ model Storyboard {
   ref_stills       ReferenceStill[]
   voice_overs      ShotVoiceOver[]
   end_card         EndCard?
+  writing_groups   WritingGroup[]
 
   @@index([user_id])
   @@map("storyboards")
+}
+
+// One row per pass-2 writing request: a group of shots written against the
+// board's plan. A row each, rather than one Json column, because the groups
+// are written by parallel requests and must not overwrite one another.
+model WritingGroup {
+  id            String     @id @default(uuid())
+  storyboard_id String
+  index         Int
+  shot_numbers  Int[]
+  // Complete shot blocks written so far, as markdown. A retry that fills in
+  // missing shots merges into this rather than replacing it.
+  markdown      String     @default("") @db.Text
+  status        String     @default("pending") // pending | done | partial | error
+  usage         Json?
+  updated_at    DateTime   @updatedAt
+  storyboard    Storyboard @relation(fields: [storyboard_id], references: [id], onDelete: Cascade)
+
+  @@unique([storyboard_id, index])
+  @@map("writing_groups")
 }
 
 // One row per shot's rendered key frame. Per-row writes are atomic, so a

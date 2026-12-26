@@ -23,7 +23,8 @@ export async function GET(
   const db = getDb();
   const storyboard = await db.storyboard.findUnique({
     where: { id },
-    omit: { source_input: true, reference_stills: true, shot_key_frames: true },
+    // writing_plan is served by /writing; it can be as large as the markdown.
+    omit: { source_input: true, reference_stills: true, shot_key_frames: true, writing_plan: true },
   });
   if (!storyboard) {
     return NextResponse.json({ error: 'Storyboard not found' }, { status: 404 });

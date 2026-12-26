@@ -56,7 +56,7 @@ function shotHeadingOffsets(markdown: string): number[] {
  * is the field the whole image pipeline runs on, and the skill writes it last
  * within the block.
  */
-function blockIsComplete(block: string): boolean {
+export function blockIsComplete(block: string): boolean {
   if (!/####\s+Key frame prompt/i.test(block)) return false;
   // The heading alone isn't enough; there must be prose under it.
   const body = block.split(/####\s+Key frame prompt/i)[1] ?? '';
