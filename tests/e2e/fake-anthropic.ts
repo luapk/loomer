@@ -45,8 +45,13 @@ type MessagesBody = {
 };
 
 type LogEntry = {
-  kind: 'plan' | 'shots' | 'single' | 'tool' | 'other';
+  kind: 'plan' | 'shots' | 'single' | 'tool' | 'continuity' | 'other';
   tool?: string;
+  /** Continuity checks: whether it was a cut check, and what it was shown. */
+  cut?: boolean;
+  images?: number;
+  references?: string[];
+  text?: string;
   shots?: number[];
   status: number;
   /** cache_control on the system block and on each user block, in order. */
@@ -408,6 +413,40 @@ async function handleMessages(req: http.IncomingMessage, res: http.ServerRespons
     at: Date.now(),
   };
   log.push(entry);
+
+  // The continuity check: non-streaming, with frames attached. Answers with
+  // one finding on the last frame shown and one on a shot it was never shown,
+  // which the route is expected to throw away.
+  const systemText = typeof body.system === 'string' ? body.system : textOf(systemBlocks);
+  if (!body.stream && systemText.includes('continuity supervisor')) {
+    entry.kind = 'continuity';
+    entry.cut = systemText.includes('pairs of storyboard frames');
+    entry.images = userBlocks.filter((b) => (b as { type?: string }).type === 'image').length;
+    entry.references = [...userText.matchAll(/^Reference — (.+):$/gm)].map((m) => m[1]!);
+    entry.shots = [...userText.matchAll(/^Shot (\d+) — /gm)].map((m) => Number(m[1]));
+    entry.text = userText;
+    if (userText.includes('FAILCHECK')) {
+      entry.status = 400;
+      res.writeHead(400, { 'content-type': 'application/json' });
+      res.end(JSON.stringify({ type: 'error', error: { type: 'invalid_request_error', message: 'fake: check refused' } }));
+      return;
+    }
+    const last = entry.shots[entry.shots.length - 1] ?? 0;
+    res.writeHead(200, { 'content-type': 'application/json' });
+    res.end(JSON.stringify({
+      id: `msg_fake_${Date.now()}`, type: 'message', role: 'assistant', model: body.model,
+      content: [{ type: 'text', text: JSON.stringify({
+        issues: [
+          { shot_number: last, related_shots: entry.shots.slice(0, -1), type: 'identity', description: `Finding on shot ${last}.`, severity: 'warning' },
+          { shot_number: 999, type: 'other', description: 'A shot never shown.', severity: 'error' },
+        ],
+        summary: 'fake',
+      }) }],
+      stop_reason: 'end_turn', stop_sequence: null,
+      usage: { input_tokens: 10, output_tokens: 10 },
+    }));
+    return;
+  }
 
   // Small non-streaming asks (brand detection and the like).
   if (!body.stream) {

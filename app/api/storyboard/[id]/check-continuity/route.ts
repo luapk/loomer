@@ -3,17 +3,20 @@ import Anthropic from '@anthropic-ai/sdk';
 import { Prisma } from '@prisma/client';
 import { getDb } from '@/src/lib/db';
 import { requireSession, assertStoryboardAccess } from '@/src/lib/auth';
-import { getShotFrames } from '@/src/lib/frame-store';
+import { getReferenceStills, getShotFrames } from '@/src/lib/frame-store';
+import {
+  describeShotForCheck, mergeIssues, planChecks, referenceIdsFor,
+} from '@/src/lib/continuity-plan';
 import type { ParsedStoryboard } from '@/src/schema/storyboard';
 import type { ShotKeyFrames } from '@/app/api/storyboard/[id]/generate-shots/route';
 
 export const dynamic = 'force-dynamic';
-export const maxDuration = 120;
+export const maxDuration = 300;
 
 export interface ContinuityIssue {
   shot_number: number;
   related_shots?: number[];
-  type: 'screen_direction' | 'eyeline' | 'spatial' | 'prop' | 'other';
+  type: 'screen_direction' | 'eyeline' | 'spatial' | 'prop' | 'identity' | 'state' | 'other';
   description: string;
   severity: 'warning' | 'error';
 }
@@ -21,6 +24,10 @@ export interface ContinuityIssue {
 export interface ContinuityCheckResult {
   issues: ContinuityIssue[];
   checked_shots: number;
+  /** Cuts between two rendered frames that were looked at. */
+  checked_cuts?: number;
+  /** Checks that could not be run, so their cuts are unchecked. */
+  failed_checks?: number;
   summary: string;
 }
 
@@ -38,24 +45,6 @@ async function fetchImageAsBase64(url: string): Promise<{ data: string; mimeType
   }
 }
 
-// Group consecutive shots that share the same location — continuity only applies within a scene.
-function groupByScene(
-  shots: ParsedStoryboard['shots'],
-): Array<ParsedStoryboard['shots']> {
-  const scenes: Array<ParsedStoryboard['shots']> = [];
-  let current: ParsedStoryboard['shots'] = [];
-  for (const shot of shots) {
-    if (current.length === 0 || current[current.length - 1]!.continuity.location_id === shot.continuity.location_id) {
-      current.push(shot);
-    } else {
-      scenes.push(current);
-      current = [shot];
-    }
-  }
-  if (current.length > 0) scenes.push(current);
-  return scenes;
-}
-
 const SYSTEM_PROMPT = `You are a professional film continuity supervisor with deep knowledge of the 180-degree rule, eyeline matching, screen direction, and spatial geography.
 
 You will be shown a sequence of storyboard frames from a single scene (same location), along with their shot metadata. Your job is to identify continuity violations — specifically cases where the visual execution breaks spatial logic the viewer would track.
@@ -68,6 +57,9 @@ Check for:
 3. **Spatial geography** — a character or object placed near one part of the room in one shot appearing in an inconsistent position in the next; also flag frames whose staging contradicts their own declared triangle position (e.g. declared external reverse but rendered head-on)
 4. **Screen direction** — a character moving left-to-right should continue left-to-right in the next shot (unless cut away); verify the rendered frame matches its declared screen direction
 5. **Character-to-camera distance** — a declared CU that renders as a wide, or vice versa, breaks the scene's spatial rhythm; flag only clear mismatches
+
+6. **Identity** — where approved reference stills are supplied, each character in a frame must be recognisably the person in their reference: face, age, build, hair. Flag a frame where they are not, with type "identity"
+7. **Story state** — some shots list what must be true at that point in the story (a prop's condition, who is bound, what has changed). Flag a frame that contradicts its own stated state, with type "state"
 
 Do NOT flag:
 - Differences that are intentional cut-aways or inserts
@@ -84,7 +76,7 @@ Respond with JSON only — no prose outside the JSON block:
     {
       "shot_number": <the shot with the violation>,
       "related_shots": [<other shot numbers involved>],
-      "type": "screen_direction" | "eyeline" | "spatial" | "prop" | "other",
+      "type": "screen_direction" | "eyeline" | "spatial" | "prop" | "identity" | "state" | "other",
       "description": "<clear, specific description referencing character names and shot numbers>",
       "severity": "error" | "warning"
     }
@@ -92,61 +84,96 @@ Respond with JSON only — no prose outside the JSON block:
   "summary": "<one sentence: total issues found or clean>"
 }`;
 
-async function checkScene(
-  anthropic: Anthropic,
-  scene: ParsedStoryboard['shots'],
-  parsed: ParsedStoryboard,
-  shotKeyFrames: ShotKeyFrames,
-): Promise<ContinuityIssue[]> {
-  // Fetch images for all done shots in this scene
-  const withImages = (
-    await Promise.all(
-      scene.map(async (shot) => {
-        const frame = shotKeyFrames[String(shot.shot_number)];
-        if (frame?.status !== 'done' || !frame.url) return null;
-        const img = await fetchImageAsBase64(frame.url);
-        if (!img) return null;
-        return { shot, img };
-      }),
-    )
-  ).filter((x): x is { shot: ParsedStoryboard['shots'][0]; img: { data: string; mimeType: 'image/jpeg' | 'image/png' } } => x !== null);
+const CUT_PROMPT = `You are a professional film continuity supervisor.
 
-  if (withImages.length < 2) return [];
+You will be shown pairs of storyboard frames. Each pair sits either side of a cut between two different scenes or locations, in the order a viewer sees them. Room geography does not carry across such a cut, so do NOT check the 180-degree rule, room layout or eyelines between the two frames.
 
-  const locationName = parsed.locations.find((l) => l.id === scene[0]!.continuity.location_id)?.name
-    ?? scene[0]!.continuity.location_id;
+Check what does carry across the cut:
+1. **Identity** — a character who appears in both frames must be the same person in both. Where approved reference stills are supplied, every character must be recognisably the person in their reference: face, age, build, hair. Type "identity"
+2. **Wardrobe and carried props** — what a character wears or holds persists across the cut unless the shot metadata says it changed. Type "prop"
+3. **Story state** — some shots list what must be true at that point in the story. Flag a frame that contradicts its own stated state. Type "state"
+4. **Direction of travel** — when the action is continuous (a character leaves one frame and arrives in the next), they keep moving the same way across the screen. Type "screen_direction"
+5. **Match cuts** — when the metadata declares a match cut, the two compositions should align: subject size and position in frame. Type "spatial"
 
-  const content: Anthropic.MessageParam['content'] = [
-    { type: 'text', text: `Scene location: ${locationName}\nAnalyse the following ${withImages.length} shots for continuity violations:\n` },
-  ];
+Do NOT flag:
+- A change the metadata itself describes (a costume change, a time jump, a transformation)
+- Differences in lighting, palette or location between the two frames — they are different scenes
+- Style inconsistencies
 
-  for (const { shot, img } of withImages) {
-    const charNames = shot.continuity.characters
-      .map((cid) => parsed.characters.find((c) => c.id === cid)?.name ?? cid)
-      .join(', ');
+Attribute each issue to the frame that is wrong; when it is the pair that disagrees, use the second frame and list the first in related_shots.
+Description must be ≤8 words — terse, specific, no filler. E.g. "Man's beard missing vs shot 4."
+
+Respond with JSON only — no prose outside the JSON block:
+{
+  "issues": [
+    {
+      "shot_number": <the shot with the violation>,
+      "related_shots": [<other shot numbers involved>],
+      "type": "screen_direction" | "spatial" | "prop" | "identity" | "state" | "other",
+      "description": "<specific, naming the character and shot numbers>",
+      "severity": "error" | "warning"
+    }
+  ],
+  "summary": "<one sentence>"
+}`;
+
+type Shot = ParsedStoryboard['shots'][number];
+type Image = { data: string; mimeType: 'image/jpeg' | 'image/png' };
+type Content = Exclude<Anthropic.MessageParam['content'], string>;
+
+const imageBlock = (img: Image): Content[number] =>
+  ({ type: 'image', source: { type: 'base64', media_type: img.mimeType, data: img.data } });
+
+/** One check: the frames it covers, and what it found. Throws if the model call fails. */
+async function runCheck({
+  anthropic, system, intro, shots, parsed, frameImage, references,
+}: {
+  anthropic: Anthropic;
+  system: string;
+  intro: string;
+  shots: Shot[];
+  parsed: ParsedStoryboard;
+  frameImage: (shotNumber: number) => Promise<Image | null>;
+  references: { name: string; img: Image }[];
+}): Promise<{ shots: number[]; issues: ContinuityIssue[] }> {
+  const framed = (
+    await Promise.all(shots.map(async (shot) => ({ shot, img: await frameImage(shot.shot_number) })))
+  ).filter((x): x is { shot: Shot; img: Image } => x.img !== null);
+  if (framed.length < 2) return { shots: [], issues: [] };
+
+  const content: Content = [];
+  if (references.length > 0) {
     content.push({
       type: 'text',
-      text: `\nShot ${shot.shot_number} — ${shot.descriptor}\nScale: ${shot.grammar.scale} | Angle: ${shot.grammar.angle} | Move: ${shot.grammar.camera_move} | Screen direction: ${shot.grammar.screen_direction}\nDeclared axis (line of interest): ${shot.grammar.line_of_interest}\nTriangle position: ${shot.grammar.triangle_position} | 30° adjacency: ${shot.grammar.thirty_degree_check}\nCharacters: ${charNames || 'none'}\nDescription: ${shot.key_frame_prompt.slice(0, 300)}`,
+      text: 'Approved reference stills. These are not frames from the film; they fix what each character or prop looks like.\n',
     });
-    content.push({ type: 'image', source: { type: 'base64', media_type: img.mimeType, data: img.data } });
+    for (const ref of references) {
+      content.push({ type: 'text', text: `Reference — ${ref.name}:` });
+      content.push(imageBlock(ref.img));
+    }
+  }
+  content.push({ type: 'text', text: intro });
+  for (const { shot, img } of framed) {
+    content.push({ type: 'text', text: `\n${describeShotForCheck(parsed, shot)}` });
+    content.push(imageBlock(img));
   }
 
   const response = await anthropic.messages.create({
     model: 'claude-sonnet-4-6',
     max_tokens: 1000,
-    system: SYSTEM_PROMPT,
+    system,
     messages: [{ role: 'user', content }],
   });
 
   const text = response.content.find((b): b is Anthropic.TextBlock => b.type === 'text')?.text ?? '';
   const jsonMatch = text.match(/\{[\s\S]*\}/);
-  if (!jsonMatch) return [];
-
+  const shown = framed.map(({ shot }) => shot.shot_number);
+  if (!jsonMatch) return { shots: shown, issues: [] };
   try {
-    const parsed2 = JSON.parse(jsonMatch[0]) as { issues?: ContinuityIssue[] };
-    return parsed2.issues ?? [];
+    const body = JSON.parse(jsonMatch[0]) as { issues?: ContinuityIssue[] };
+    return { shots: shown, issues: Array.isArray(body.issues) ? body.issues : [] };
   } catch {
-    return [];
+    return { shots: shown, issues: [] };
   }
 }
 
@@ -157,11 +184,10 @@ export async function POST(
   const { id } = await params;
   const auth = await requireSession();
   if (auth instanceof NextResponse) return auth;
-  const accessError = await assertStoryboardAccess(getDb(), id, auth);
+  const db = getDb();
+  const accessError = await assertStoryboardAccess(db, id, auth);
   if (accessError) return accessError;
 
-
-  const db = getDb();
   const storyboard = await db.storyboard.findUnique({
     where: { id },
     select: { parsed_json: true },
@@ -181,38 +207,106 @@ export async function POST(
 
   const parsed = storyboard.parsed_json as unknown as ParsedStoryboard;
   const shotKeyFrames = frames as ShotKeyFrames;
+  const isRendered = (n: number) => {
+    const frame = shotKeyFrames[String(n)];
+    return frame?.status === 'done' && Boolean(frame.url);
+  };
 
-  const doneCount = Object.values(shotKeyFrames).filter((f) => f.status === 'done').length;
-  if (doneCount < 2) {
+  const plan = planChecks(parsed.shots, isRendered);
+  if (plan.cutCount === 0) {
     return NextResponse.json({
       issues: [],
-      checked_shots: doneCount,
+      checked_shots: 0,
+      checked_cuts: 0,
       summary: 'Need at least 2 generated boards to check continuity.',
     } satisfies ContinuityCheckResult);
   }
 
+  // Every image is fetched once however many checks it appears in.
+  const cache = new Map<string, Promise<Image | null>>();
+  const load = (url: string) => {
+    let hit = cache.get(url);
+    if (!hit) { hit = fetchImageAsBase64(url); cache.set(url, hit); }
+    return hit;
+  };
+  const frameImage = (shotNumber: number) => {
+    const url = shotKeyFrames[String(shotNumber)]?.url;
+    return url ? load(url) : Promise.resolve(null);
+  };
+
+  const refStills = await getReferenceStills(db, id);
+  const nameOf = (entityId: string) => {
+    const entity = [...parsed.characters, ...parsed.props].find((e) => e.id === entityId);
+    return (entity?.name ?? entityId).split(/\s[—–]\s/)[0]!.trim();
+  };
+  const referencesFor = async (shots: Shot[]) => {
+    const ids = referenceIdsFor(parsed, shots, (entityId) => Boolean(refStills[entityId]?.selected));
+    const loaded = await Promise.all(
+      ids.map(async (entityId) => ({ name: nameOf(entityId), img: await load(refStills[entityId]!.selected!) })),
+    );
+    return loaded.filter((r): r is { name: string; img: Image } => r.img !== null);
+  };
+
   const anthropic = new Anthropic({ apiKey });
-  const scenes = groupByScene(parsed.shots);
+  const checks = [
+    ...plan.scenes.map(async (scene) => {
+      const location = parsed.locations.find((l) => l.id === scene[0]!.continuity.location_id)?.name
+        ?? scene[0]!.continuity.location_id;
+      return runCheck({
+        anthropic, parsed, frameImage, shots: scene, system: SYSTEM_PROMPT,
+        references: await referencesFor(scene),
+        intro: `Scene location: ${location}\nAnalyse the following ${scene.length} shots for continuity violations:\n`,
+      });
+    }),
+    ...plan.cuts.map(async (group) => {
+      // In an intercut run the second frame of one cut is the first of the
+      // next; each frame is sent once and the pairs are named in the text.
+      const shots = group.flat().filter((s, i, list) => i === 0 || list[i - 1]!.shot_number !== s.shot_number);
+      return runCheck({
+        anthropic, parsed, frameImage, shots, system: CUT_PROMPT,
+        references: await referencesFor(shots),
+        intro: `The frames below are in viewing order. Check these cuts, each pair on its own: ${group
+          .map(([a, b]) => `shot ${a.shot_number} → shot ${b.shot_number}`)
+          .join('; ')}.\n`,
+      });
+    }),
+  ];
 
-  // Check each multi-shot scene in parallel
-  const sceneResults = await Promise.all(
-    scenes
-      .filter((s) => s.length >= 2)
-      .map((scene) => checkScene(anthropic, scene, parsed, shotKeyFrames)),
-  );
+  // One failed request must not lose the findings of the others — but it does
+  // mean some cuts went unchecked, and the report has to say so.
+  const settled = await Promise.allSettled(checks);
+  const done = settled.flatMap((r) => (r.status === 'fulfilled' ? [r.value] : []));
+  const failed = settled.length - done.length;
+  for (const r of settled) {
+    if (r.status === 'rejected') console.error('[check-continuity] check failed', r.reason);
+  }
+  if (done.length === 0) {
+    return NextResponse.json(
+      { error: 'The continuity check could not be run. Try again in a moment.', code: 'CHECK_FAILED' },
+      { status: 502 },
+    );
+  }
 
-  const allIssues = sceneResults.flat();
-  const checkedShots = scenes.filter((s) => s.length >= 2).reduce((acc, s) => acc + s.length, 0);
+  const allIssues = mergeIssues(done);
+  const cutLabel = `${plan.cutCount} cut${plan.cutCount === 1 ? '' : 's'}`;
+  const errors = allIssues.filter((i) => i.severity === 'error').length;
+  const warnings = allIssues.length - errors;
+  const partial = failed > 0 ? ` ${failed} of ${settled.length} checks could not be run, so some cuts are unchecked.` : '';
+  const summary = (allIssues.length === 0
+    ? `No continuity issues detected across ${cutLabel}.`
+    : `${errors} error(s), ${warnings} warning(s) found across ${cutLabel}.`) + partial;
 
-  const summary = allIssues.length === 0
-    ? `No continuity issues detected across ${checkedShots} shots.`
-    : `${allIssues.filter((i) => i.severity === 'error').length} error(s), ${allIssues.filter((i) => i.severity === 'warning').length} warning(s) found across ${checkedShots} shots.`;
-
-  const result: ContinuityCheckResult = { issues: allIssues, checked_shots: checkedShots, summary };
+  const result: ContinuityCheckResult = {
+    issues: allIssues,
+    checked_shots: plan.frameCount,
+    checked_cuts: plan.cutCount,
+    ...(failed > 0 ? { failed_checks: failed } : {}),
+    summary,
+  };
 
   // Persist so restored sessions show the report instead of silently never
   // having checked. checked_at lets the client tell a stored report from none.
-  await getDb().storyboard.update({
+  await db.storyboard.update({
     where: { id },
     data: {
       continuity_report: { ...result, checked_at: new Date().toISOString() } as unknown as Prisma.InputJsonValue,
