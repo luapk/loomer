@@ -491,9 +491,16 @@ Don't show a spinner alone. Show what's happening: "Generating reference for May
 
 When something fails, show what failed, why, and what the user can do. Never "Something went wrong." Always: "Failed to generate Maya reference (Gemini content filter triggered on the word 'scrubs' — try 'medical uniform' instead). [Edit description] [Retry] [Skip this entity]".
 
-### 8.5 Aesthetic: pastel-glassmorphic
+### 8.5 Aesthetic: black on white, set like a title card
 
-Consistent with the PULSE dashboard. Rounded corners (16px panels, 12px cards). Soft glassmorphism on overlays. Pastel background tints (cream, soft pink, soft blue) zoned by section. Generous whitespace. No hard shadows; subtle blurs only. Type: Inter for UI, IBM Plex Mono for code/IDs/IDs in panels.
+A creative tool, not a back-office one. The interface should feel like the work it produces.
+
+- **Colour.** Black ink on white surfaces, over a warm off-white canvas. Colour is reserved for meaning: emerald for approved or done, amber for something to look at, red for something that failed. No tinted zones.
+- **Type.** Manrope for everything, self-hosted through `next/font` (`--font-sans`). Hierarchy comes from weight and size, not from grey: headings at 700 to 800 with tight tracking, body at 500. Instrument Serif italic (`--font-serif`, class `.accent-serif`) is an accent for one or two words in a headline and for spoken lines; never for body copy. JetBrains Mono (`--font-mono`) is for script text and entity IDs only.
+- **Numbers.** Shot numbers, counts, credits and countdowns are set as heavy tabular numerals (`.slate`, `.num`) directly on the surface. Don't put numbers in circles, chips or lozenges.
+- **Shape.** Surfaces are white, `rounded-3xl` (cards `rounded-2xl`), with a hairline border and a soft shadow. Buttons and toggles are pills. Tabs are a segmented control.
+- **Motion.** Small and purposeful: things rise in, frames develop from a soft blur, confirmations pop, the countdown's digits tick, cards lift on hover. The utilities live in `app/globals.css` (`animate-rise`, `animate-pop`, `animate-develop`, `animate-tick`, `.lift`, `.sheen`, `.stagger`). Everything honours `prefers-reduced-motion`.
+- **Voice.** Short, plain and warm. Say what the user sees, not how the pipeline works: "cast" and "stills", not "bible" and "references"; "Couldn't render that frame. Try again.", not an error code. No internal identifiers, environment variable names or raw stream output on screen unless the user opens a disclosure to see them. Entity IDs stay visible on Elements cards (they are how the script refers to things) but lists show names.
 
 ---
 
