@@ -90,7 +90,7 @@ function toTitleCase(str: string): string {
 function safe(text: string | null | undefined): string {
   if (!text) return "";
   return text
-    .replace(/—/g, '--')   // em dash
+    .replace(/\s*—\s*/g, ', ')   // em dash: the board doesn't use them
     .replace(/–/g, '-')    // en dash
     .replace(/[“”]/g, '"')  // curly double quotes
     .replace(/[‘’]/g, "'")  // curly single quotes

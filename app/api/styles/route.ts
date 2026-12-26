@@ -34,7 +34,7 @@ export async function POST(request: NextRequest) {
   const existingCount = await db.style.count({ where: { user_id: auth.uid } });
   if (existingCount >= MAX_STYLES_PER_USER) {
     return NextResponse.json(
-      { error: `You can save up to ${MAX_STYLES_PER_USER} styles — delete one to add another.` },
+      { error: `You can save up to ${MAX_STYLES_PER_USER} styles. Delete one to add another.` },
       { status: 422 },
     );
   }

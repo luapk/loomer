@@ -64,7 +64,7 @@ export async function PATCH(
   const room = MAX_STYLE_IMAGES - style.image_urls.length;
   if (room <= 0) {
     return NextResponse.json(
-      { error: `This style already has ${MAX_STYLE_IMAGES} images — remove one first.` },
+      { error: `This style already has ${MAX_STYLE_IMAGES} images. Remove one first.` },
       { status: 422 },
     );
   }

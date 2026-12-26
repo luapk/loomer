@@ -1,5 +1,6 @@
 'use client';
 
+import { displayText } from '@/src/lib/display-text';
 import { scaleName } from '@/src/lib/scale-names';
 import { useEffect, useMemo, useState } from 'react';
 import { createPortal } from 'react-dom';
@@ -229,7 +230,7 @@ export function FrameEditor({
           <div className="min-w-0 flex items-center gap-4">
             <span className="disc h-12 min-w-[3rem] px-3 text-lg" aria-hidden>{shot.shot_label ?? pad(n)}</span>
             <div className="min-w-0">
-              <p className="text-lg font-extrabold tracking-tight text-stone-950 truncate">{shot.descriptor}</p>
+              <p className="text-lg font-extrabold tracking-tight text-stone-950 truncate">{displayText(shot.descriptor)}</p>
               <p className="text-xs font-bold text-stone-500">
                 {scaleName(shot.grammar.scale)} · {shot.grammar.angle} · {shortName(location?.name ?? shot.continuity.location_id)}
               </p>

@@ -95,7 +95,7 @@ export async function POST(
       lens: board.style_lock.lens_default,
       line_of_interest: neighbour?.grammar.line_of_interest ?? 'Match adjacent shots',
       screen_direction: 'Neutral',
-      thirty_degree_check: 'Manually inserted — verify staging against neighbouring shots',
+      thirty_degree_check: 'Added by hand. Check the staging against the shots either side.',
       cut_in: 'Hard cut',
       cut_out: 'Hard cut',
     },

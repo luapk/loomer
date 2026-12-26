@@ -160,7 +160,7 @@ export function BuyCredits({ packs, configured }: { packs: Pack[]; configured: b
 
         {autoFailed && (
           <p className="text-xs text-amber-700">
-            The last automatic charge was declined — check your card, then re-enable it below.
+            The last automatic charge was declined. Check your card, then switch it back on below.
           </p>
         )}
 

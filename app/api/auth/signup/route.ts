@@ -38,7 +38,7 @@ export async function POST(request: NextRequest) {
 
   const existing = await db.user.findUnique({ where: { email }, select: { id: true } });
   if (existing) {
-    return NextResponse.json({ error: 'An account with this email already exists — sign in instead' }, { status: 409 });
+    return NextResponse.json({ error: 'There’s already an account with this email. Sign in instead.' }, { status: 409 });
   }
 
   const role = adminEmails().includes(email) ? 'ADMIN' as const : 'MEMBER' as const;

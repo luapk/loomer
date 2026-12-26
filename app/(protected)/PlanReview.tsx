@@ -1,5 +1,6 @@
 'use client';
 
+import { displayText } from '@/src/lib/display-text';
 import { useMemo, useState } from 'react';
 import { Loader2, Pencil, Check, X } from 'lucide-react';
 import { Button } from '@/src/components/ui/button';
@@ -150,7 +151,7 @@ export function PlanReview({
                       />
                     ) : (
                       <p className="text-[13px] text-stone-700 whitespace-pre-wrap leading-relaxed line-clamp-[10]">
-                        {entity.body}
+                        {displayText(entity.body)}
                       </p>
                     )}
                   </div>
@@ -180,9 +181,9 @@ export function PlanReview({
                   <tr key={shot.number} className="border-t border-black/[0.06] text-stone-700">
                     <td className="px-3 py-2"><span className="disc disc-ring h-7 min-w-[1.75rem] px-1.5 text-[11px]">{String(shot.number).padStart(2, '0')}</span></td>
                     <td className="px-3 py-2">{shot.scale}</td>
-                    <td className="px-3 py-2">{shot.camera}</td>
+                    <td className="px-3 py-2">{displayText(shot.camera)}</td>
                     <td className="px-3 py-2 font-mono">{shot.location}</td>
-                    <td className="px-3 py-2">{shot.func}</td>
+                    <td className="px-3 py-2">{displayText(shot.func)}</td>
                   </tr>
                 ))}
               </tbody>

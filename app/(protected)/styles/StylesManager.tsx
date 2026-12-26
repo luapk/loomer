@@ -234,7 +234,7 @@ export function StylesManager({ maxStyles, maxImages }: { maxStyles: number; max
                 </p>
               ) : style.imageUrls.length > 0 ? (
                 <p className="text-xs font-medium text-stone-500">
-                  Style description unavailable — add or replace an image to retry.
+                  We couldn’t describe this style. Add or swap an image to try again.
                 </p>
               ) : null}
             </div>
@@ -258,7 +258,7 @@ export function StylesManager({ maxStyles, maxImages }: { maxStyles: number; max
 
           <div className="space-y-1.5">
             <label className="text-sm font-extrabold tracking-tight text-stone-950">
-              Reference images <span className="text-stone-400">— up to {maxImages}</span>
+              Reference images <span className="text-stone-400">(up to {maxImages})</span>
             </label>
             <input
               ref={newFileInput}

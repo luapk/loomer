@@ -188,7 +188,7 @@ export async function refund(
 /** Shape returned to the client when a route refuses for lack of credits. */
 export function insufficientPayload(err: InsufficientCreditsError) {
   return {
-    error: `Not enough credits — this needs ${err.required}, you have ${err.balance}.`,
+    error: `Not enough credits. This needs ${err.required} and you have ${err.balance}.`,
     code: 'INSUFFICIENT_CREDITS' as const,
     required: err.required,
     balance: err.balance,

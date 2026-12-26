@@ -19,25 +19,25 @@ const API_BASE = 'https://api.elevenlabs.io/v1';
 export const VOICES = [
   {
     slot: 'male-us',
-    label: 'Male — US',
+    label: 'Male, US',
     description: 'Warm, mid-range American read. Good default for narration.',
     voiceId: process.env.ELEVENLABS_VOICE_MALE_US ?? 'pNInz6obpgDQGcFmaJgB',
   },
   {
     slot: 'female-us',
-    label: 'Female — US',
+    label: 'Female, US',
     description: 'Clear, even American read with a natural conversational lift.',
     voiceId: process.env.ELEVENLABS_VOICE_FEMALE_US ?? 'EXAVITQu4vr4xnSDxMaL',
   },
   {
     slot: 'male-uk',
-    label: 'Male — UK',
+    label: 'Male, UK',
     description: 'Measured British read. Suits documentary and premium brand work.',
     voiceId: process.env.ELEVENLABS_VOICE_MALE_UK ?? 'JBFqnCBsd6RMkjVDRZzb',
   },
   {
     slot: 'female-uk',
-    label: 'Female — UK',
+    label: 'Female, UK',
     description: 'Bright British read, light and unhurried.',
     voiceId: process.env.ELEVENLABS_VOICE_FEMALE_UK ?? 'pFZP5JQG7iQjIQuC4Bku',
   },
@@ -101,7 +101,7 @@ export async function synthesize(
     // 401 is a bad key; 404 means the voice id no longer resolves on this
     // account, which is exactly what the env overrides exist to fix.
     const hint = res.status === 404
-      ? ` — voice "${voice.label}" (${voice.voiceId}) not found on this ElevenLabs account. Override it with ELEVENLABS_VOICE_${voice.slot.toUpperCase().replace('-', '_')}.`
+      ? `: voice "${voice.label}" (${voice.voiceId}) not found on this ElevenLabs account. Override it with ELEVENLABS_VOICE_${voice.slot.toUpperCase().replace('-', '_')}.`
       : '';
     throw new VoiceOverError(
       `ElevenLabs returned ${res.status}${hint} ${detail.slice(0, 300)}`.trim(),

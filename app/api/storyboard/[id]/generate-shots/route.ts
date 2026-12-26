@@ -176,7 +176,7 @@ export async function POST(
   try {
     chargedCredits = await debit(db, auth, imagesCost(model, plannedShots), {
       storyboardId: id,
-      note: `Key frames — ${plannedShots} shots`,
+      note: `Frames: ${plannedShots} shots`,
     });
   } catch (err) {
     if (err instanceof InsufficientCreditsError) {
@@ -225,7 +225,7 @@ export async function POST(
             send({
               type: 'ref_warning',
               entityId,
-              message: `Reference image for ${entityNames[entityId]} could not be loaded — shots will generate without it.`,
+              message: `The still for ${entityNames[entityId]} wouldn’t load, so frames will render without it.`,
             });
           }
         }

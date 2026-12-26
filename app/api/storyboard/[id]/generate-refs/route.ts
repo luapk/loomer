@@ -106,8 +106,8 @@ async function generateOneImage(
       }
       if (isHardBlock) {
         const hint = isSpendingCap
-          ? 'Monthly spending cap exceeded — raise or remove the cap at aistudio.google.com (Billing → Manage spending).'
-          : 'Google AI quota/billing error — check your plan at ai.google.dev.';
+          ? 'The monthly spending cap has been reached. Raise or remove it at aistudio.google.com (Billing → Manage spending).'
+          : 'The image service turned this down for quota or billing reasons. Check the plan at ai.google.dev.';
         throw new Error(`${hint} Raw: ${msg}`);
       }
       throw err;
@@ -219,7 +219,7 @@ export async function POST(
   try {
     chargedCredits = await debit(db, auth, imagesCost(model, plannedImages), {
       storyboardId: id,
-      note: `Reference stills — ${plannedImages} images`,
+      note: `Stills: ${plannedImages} images`,
     });
   } catch (err) {
     if (err instanceof InsufficientCreditsError) {
@@ -259,7 +259,7 @@ export async function POST(
           send({
             type: 'ref_warning',
             entityId: voice.id,
-            message: `${voice.name} is a voice-over credit — no reference still generated, and they won't be rendered into frames.`,
+            message: `${voice.name} is a voice-over, so there’s no still for them and they won’t appear in frames.`,
           });
         }
 

@@ -24,7 +24,7 @@ export default async function StylesPage() {
 
       <div className="rounded-xl border border-stone-200 bg-stone-50 p-4">
         <p className="text-xs text-stone-500">
-          Pick frames that agree with each other — same palette, same light, same grain.
+          Pick frames that agree with each other: same palette, same light, same grain.
           Four frames from one sequence teach the model more than four from four films.
         </p>
       </div>

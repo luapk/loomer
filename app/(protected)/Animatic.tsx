@@ -1,5 +1,6 @@
 'use client';
 
+import { displayText } from '@/src/lib/display-text';
 import { useState, useEffect, useRef, useCallback } from 'react';
 import { cssAspectRatio, aspectValue } from '@/src/lib/aspect-ratio';
 import {
@@ -350,7 +351,7 @@ export function Animatic({
     ? currentShot.shot_label
       ? `Shot ${currentShot.shot_label}`
       : `Shot ${pad2(currentShot.shot_number as number)}`
-    : '—';
+    : '';
 
   const descriptor: string =
     (currentShot?.descriptor as string | undefined) ??
@@ -565,7 +566,7 @@ export function Animatic({
             <div className="absolute inset-0 flex items-center justify-center">
               <img
                 src={frameUrl}
-                alt={`${shotLabel} — ${descriptor}`}
+                alt={`${shotLabel}: ${descriptor}`}
                 crossOrigin="anonymous"
                 className="object-cover"
                 style={{
@@ -603,7 +604,7 @@ export function Animatic({
                       style={{ fontSize: 12, fontWeight: 700, letterSpacing: '-0.005em', fontVariantNumeric: 'tabular-nums' }}
                       className="text-stone-600 max-w-xs text-center"
                     >
-                      {descriptor}
+                      {displayText(descriptor)}
                     </p>
                   )}
                 </>
@@ -635,7 +636,7 @@ export function Animatic({
                   style={{ fontSize: 16, fontWeight: 600, lineHeight: 1.4, color: '#ffffff' }}
                   className="text-center"
                 >
-                  {dialogue}
+                  {displayText(dialogue)}
                 </p>
               </div>
             </div>
@@ -702,7 +703,7 @@ export function Animatic({
               style={{ fontSize: 12, fontWeight: 700, letterSpacing: '-0.005em', fontVariantNumeric: 'tabular-nums' }}
               className="text-stone-600 truncate"
             >
-              {shotLabel}{descriptor ? ` · ${descriptor}` : ''}
+              {shotLabel}{descriptor ? ` · ${displayText(descriptor)}` : ''}
             </p>
           </div>
 

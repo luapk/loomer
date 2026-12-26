@@ -73,13 +73,13 @@ export function DevStatsPanel({ stats }: Props) {
 
             <Row
               label="Generate"
-              value={generateMs != null ? fmt(generateMs) : stats.generateStart ? 'running…' : '—'}
+              value={generateMs != null ? fmt(generateMs) : stats.generateStart ? 'running…' : 'not yet'}
               live={!!stats.generateStart && !stats.generateEnd}
               liveMs={stats.generateStart ? nowMs - stats.generateStart : 0}
             />
             <Row
               label="Parse"
-              value={parseMs != null ? fmt(parseMs) : stats.parseStart ? 'running…' : '—'}
+              value={parseMs != null ? fmt(parseMs) : stats.parseStart ? 'running…' : 'not yet'}
               live={!!stats.parseStart && !stats.parseEnd}
               liveMs={stats.parseStart ? nowMs - stats.parseStart : 0}
             />
@@ -95,7 +95,7 @@ export function DevStatsPanel({ stats }: Props) {
             )}
             <Row
               label="Ref stills"
-              value={refsMs != null ? fmt(refsMs) : refsInProgress ? 'running…' : '—'}
+              value={refsMs != null ? fmt(refsMs) : refsInProgress ? 'running…' : 'not yet'}
               live={!!refsInProgress}
               liveMs={stats.refsStart ? nowMs - stats.refsStart : 0}
             />
@@ -138,7 +138,7 @@ export function DevStatsPanel({ stats }: Props) {
           )}
 
           {totalMs == null && stats.generateStart == null && (
-            <p className="text-stone-600 text-center py-2">No session yet — generate a storyboard to start tracking.</p>
+            <p className="text-stone-600 text-center py-2">No session yet. Generate a storyboard to start tracking.</p>
           )}
         </div>
       )}

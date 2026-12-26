@@ -52,6 +52,7 @@ import type { ReferenceStills } from '@/src/lib/reference-stills';
 import type { ShotKeyFrames } from '@/app/api/storyboard/[id]/generate-shots/route';
 import type { ContinuityIssue, ContinuityCheckResult } from '@/app/api/storyboard/[id]/check-continuity/route';
 import { FrameEditor, type BoardChange } from './FrameEditor';
+import { displayText } from '@/src/lib/display-text';
 import { scaleName } from '@/src/lib/scale-names';
 import { cutNotes, type CutNote } from '@/src/lib/frame-edit';
 import { masterFor, usesSceneMaster } from '@/src/lib/scene-master';
@@ -961,7 +962,7 @@ export function StoryboardWorkspace({ initialStoryboardId }: { initialStoryboard
             } else if (event.type === 'shot_protected') {
               setSyncLog((prev) => [
                 ...prev,
-                `Shot ${event.shotNumber as number} left alone — its prompt was edited by hand`,
+                `Shot ${event.shotNumber as number} left alone, because you edited its prompt`,
               ]);
             } else if (event.type === 'done') {
               const updated = event.updatedShots as number;
@@ -1916,7 +1917,7 @@ export function StoryboardWorkspace({ initialStoryboardId }: { initialStoryboard
                 >
                   {availableModels.map((m) => (
                     <option key={m.id} value={m.id}>
-                      {m.label} — {m.description}
+                      {m.label}: {m.description}
                     </option>
                   ))}
                 </select>
@@ -2236,13 +2237,13 @@ export function StoryboardWorkspace({ initialStoryboardId }: { initialStoryboard
                   </p>
                   <ul className="mt-3 space-y-1.5 border-t border-amber-950/10 pt-3">
                     {state.warnings.map((w, i) => (
-                      <li key={i} className="text-xs font-medium text-amber-950/80 leading-snug">{w}</li>
+                      <li key={i} className="text-xs font-medium text-amber-950/80 leading-snug">{displayText(w)}</li>
                     ))}
                   </ul>
                 </details>
               )}
               <pre className="text-xs font-mono text-stone-700 bg-white rounded-2xl p-5 overflow-auto max-h-[600px] whitespace-pre-wrap leading-relaxed border border-black/[0.06]">
-                {state.markdown}
+                {displayText(state.markdown)}
               </pre>
             </div>
           )}
@@ -2295,14 +2296,14 @@ export function StoryboardWorkspace({ initialStoryboardId }: { initialStoryboard
               </span>
               <div className="min-w-0 flex-1 space-y-1.5">
                 <div className="flex items-baseline justify-between gap-3">
-                  <span className="text-base font-extrabold tracking-tight text-stone-950 truncate">{shot.descriptor as string}</span>
+                  <span className="text-base font-extrabold tracking-tight text-stone-950 truncate">{displayText(shot.descriptor as string)}</span>
                   <span className="text-xs font-bold text-stone-500 flex-shrink-0" title={shot.grammar?.scale as string}>
                     {[scaleName(shot.grammar?.scale as string | undefined), shot.grammar?.lens as string | undefined].filter(Boolean).join(' · ')}
                   </span>
                 </div>
-                <p className="text-[13px] font-medium text-stone-600">{shot.function as string}</p>
+                <p className="text-[13px] font-medium text-stone-600">{displayText(shot.function as string)}</p>
                 {shot.action_beat && (
-                  <p className="text-[13px] text-stone-500 leading-relaxed">{shot.action_beat as string}</p>
+                  <p className="text-[13px] text-stone-500 leading-relaxed">{displayText(shot.action_beat as string)}</p>
                 )}
                 {(shot.continuity?.characters as string[] | undefined)?.length ? (
                   <p className="text-xs font-bold text-stone-400 pt-0.5">
@@ -2568,7 +2569,7 @@ export function StoryboardWorkspace({ initialStoryboardId }: { initialStoryboard
                     // eslint-disable-next-line @next/next/no-img-element
                     <img
                       src={displayUrl}
-                      alt={`Shot ${n} — ${shot.descriptor as string}`}
+                      alt={`Shot ${n}: ${shot.descriptor as string}`}
                       loading="lazy"
                       decoding="async"
                       key={displayUrl}
@@ -2677,7 +2678,7 @@ export function StoryboardWorkspace({ initialStoryboardId }: { initialStoryboard
                       className="absolute bottom-3 left-3 right-14 rounded-2xl bg-white px-3 py-2 text-[13px] font-medium flex items-center gap-2 shadow-lg animate-rise"
                     >
                       <AlertTriangle className="h-3 w-3 flex-shrink-0 text-amber-500" />
-                      <span className="flex-1 leading-tight text-stone-800">{issue.description}</span>
+                      <span className="flex-1 leading-tight text-stone-800">{displayText(issue.description)}</span>
                       {'id' in state && (
                         <button
                           type="button"
@@ -2740,8 +2741,8 @@ export function StoryboardWorkspace({ initialStoryboardId }: { initialStoryboard
                     {(shot.shot_label as string | undefined) ?? String(shot.shot_number as number).padStart(2, '0')}
                   </span>
                   <div className="min-w-0 flex-1 space-y-1.5">
-                  <h3 className="text-lg font-extrabold tracking-tight text-stone-950 leading-snug">{shot.descriptor as string}</h3>
-                  <p className="text-sm text-stone-600 leading-relaxed">{shot.function as string}</p>
+                  <h3 className="text-lg font-extrabold tracking-tight text-stone-950 leading-snug">{displayText(shot.descriptor as string)}</h3>
+                  <p className="text-sm text-stone-600 leading-relaxed">{displayText(shot.function as string)}</p>
                   <p className="num text-xs font-bold text-stone-500 pt-0.5" title={shot.grammar?.scale as string}>
                     {[
                       scaleName(shot.grammar?.scale as string | undefined),
@@ -2802,7 +2803,7 @@ export function StoryboardWorkspace({ initialStoryboardId }: { initialStoryboard
                         </>
                       ) : (
                         <>
-                          <p className="flex-1 accent-serif text-lg text-stone-800 leading-snug">&ldquo;{shot.dialogue_vo as string}&rdquo;</p>
+                          <p className="flex-1 accent-serif text-lg text-stone-800 leading-snug">&ldquo;{displayText(shot.dialogue_vo as string)}&rdquo;</p>
                           <button
                             type="button"
                             title="Edit the line"
@@ -3086,7 +3087,7 @@ function EntityCard({
     <div className="glass rounded-3xl p-5 space-y-4" data-entity-card={entity.id}>
       <div className="flex items-center justify-between gap-3">
         <div className="flex items-baseline gap-2.5 min-w-0">
-          <span className="text-lg font-extrabold tracking-tight text-stone-950 truncate">{entity.name}</span>
+          <span className="text-lg font-extrabold tracking-tight text-stone-950 truncate">{displayText(entity.name)}</span>
           <span className="text-[11px] font-mono text-stone-400 truncate">{entity.id}</span>
         </div>
         <div className="flex items-center gap-2 flex-shrink-0">

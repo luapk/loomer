@@ -86,7 +86,7 @@ export async function POST(
   try {
     chargedCredits = await debit(db, auth, VO_CREDIT_COST * toRender.length, {
       storyboardId: id,
-      note: `Voice-over — ${toRender.length} line${toRender.length === 1 ? '' : 's'}`,
+      note: `Voice-over: ${toRender.length} line${toRender.length === 1 ? '' : 's'}`,
     });
   } catch (err) {
     if (err instanceof InsufficientCreditsError) {

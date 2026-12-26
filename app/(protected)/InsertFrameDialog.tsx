@@ -98,7 +98,7 @@ export function InsertFrameDialog({
         <div className="flex items-center justify-between px-5 py-4 border-b border-black/[0.06] flex-shrink-0">
           <div>
             <p className="text-xl font-extrabold tracking-tight text-stone-950">New frame</p>
-            <p className="text-xs font-medium text-stone-500 mt-0.5">Inserted at position {String(position).padStart(2, '0')} — everything after shifts down.</p>
+            <p className="text-xs font-medium text-stone-500 mt-0.5">Goes in at {String(position).padStart(2, '0')}. Everything after it moves down one.</p>
           </div>
           <button type="button" onClick={onClose} className="h-7 w-7 flex items-center justify-center rounded-lg hover:bg-stone-100 text-stone-400 hover:text-stone-700 transition-colors">
             <X className="h-4 w-4" />

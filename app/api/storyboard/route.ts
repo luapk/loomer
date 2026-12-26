@@ -197,7 +197,7 @@ export async function POST(request: NextRequest) {
           if (usage.stop_reason === 'max_tokens') {
             send({
               type: 'warning',
-              message: 'The storyboard hit the output limit and may be cut short — try a shorter script or fewer scenes.',
+              message: 'This one ran long and may be cut short. Try a shorter script or fewer scenes.',
             });
           }
           const title = deriveTitle(markdown) ?? 'Untitled';

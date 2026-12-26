@@ -238,7 +238,7 @@ export function parseShotTable(markdown: string): PlannedShot[] | null {
 // ── Dividing the work ───────────────────────────────────────────────────────
 
 function locationKey(shot: PlannedShot): string {
-  return shot.location.replace(/[`*\s]/g, '').toUpperCase() || '—';
+  return shot.location.replace(/[`*\s]/g, '').toUpperCase() || '';
 }
 
 /** Splits a run into `parts` consecutive pieces of near-equal size. */

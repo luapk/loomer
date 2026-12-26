@@ -88,7 +88,7 @@ export async function maybeAutoReload(
       payment_method: paymentMethod.id,
       off_session: true,
       confirm: true,
-      description: `Loomer auto top-up — ${pack.credits} credits`,
+      description: `Loomer auto top-up: ${pack.credits} credits`,
       metadata: {
         loomer_user_id: userId,
         pack_id: pack.id,
