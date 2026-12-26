@@ -51,7 +51,8 @@ import type { ImageModel } from '@/app/api/google-models/route';
 import type { ReferenceStills } from '@/src/lib/reference-stills';
 import type { ShotKeyFrames } from '@/app/api/storyboard/[id]/generate-shots/route';
 import type { ContinuityIssue, ContinuityCheckResult } from '@/app/api/storyboard/[id]/check-continuity/route';
-import { RegenShotButton } from './RegenShotButton';
+import { FrameEditor, type BoardChange } from './FrameEditor';
+import { cutNotes, type CutNote } from '@/src/lib/frame-edit';
 
 type RenderStyle = 'PHOTOREAL' | 'WATERCOLOUR_SKETCH' | 'STYLE_REF';
 
@@ -68,6 +69,18 @@ const END_CARD_SHOT = {
 
 /** A director's saved style — see /styles. */
 type SavedStyle = { id: string; name: string; imageUrls: string[]; summary: string | null };
+/**
+ * What a frame keeps across a re-render: facts about the shot, not the picture.
+ * Without this a board run dropped them from the page until the next reload.
+ */
+function carried(frame: ShotKeyFrames[string] | undefined): Pick<ShotKeyFrames[string], 'promptEdited' | 'excluded' | 'history'> {
+  return {
+    ...(frame?.promptEdited ? { promptEdited: true } : {}),
+    ...(frame?.excluded?.length ? { excluded: frame.excluded } : {}),
+    ...(frame?.history?.length ? { history: frame.history } : {}),
+  };
+}
+
 type Tab = 'storyboard' | 'shots' | 'images' | 'boards' | 'animatic';
 
 type State =
@@ -435,6 +448,35 @@ export function StoryboardWorkspace({ initialStoryboardId }: { initialStoryboard
     setState({ ...state, parsedJson: { ...(state.parsedJson as object), shots: next } } as typeof state);
   }
 
+  /** Adopt a change the frame editor saved to the board: cast, or a kept variation. */
+  function applyBoardChange(change: BoardChange) {
+    const shotNumber = change.shot.shot_number;
+    setState((prev) => {
+      if (!('parsedJson' in prev) || !prev.parsedJson) return prev;
+      const shots = (prev.parsedJson as { shots?: { shot_number: number }[] }).shots ?? [];
+      return {
+        ...prev,
+        parsedJson: {
+          ...(prev.parsedJson as object),
+          shots: shots.map((s) => (s.shot_number === shotNumber ? change.shot : s)),
+        },
+      } as typeof prev;
+    });
+    setShotKeyFrames((prev) => {
+      const key = String(shotNumber);
+      const before = prev[key] ?? { status: 'pending' as const, url: null };
+      return {
+        ...prev,
+        [key]: {
+          ...before,
+          excluded: change.excluded,
+          inputs: change.inputs ?? before.inputs ?? null,
+          promptEdited: change.promptEdited || before.promptEdited,
+        },
+      };
+    });
+  }
+
   /** Remove a frame from the board, closing the gap. */
   async function deleteShot(storyboardId: string, shotNumber: number) {
     if (!('parsedJson' in state)) return;
@@ -735,7 +777,7 @@ export function StoryboardWorkspace({ initialStoryboardId }: { initialStoryboard
 
           if (payload['type'] === 'shot_start') {
             const n = String(payload['shotNumber'] as number);
-            setShotKeyFrames((prev) => ({ ...prev, [n]: { status: 'generating', url: null } }));
+            setShotKeyFrames((prev) => ({ ...prev, [n]: { ...carried(prev[n]), status: 'generating', url: null } }));
           } else if (payload['type'] === 'shot_done') {
             setFramesRunDone((d) => d + 1);
             const n = String(payload['shotNumber'] as number);
@@ -745,16 +787,16 @@ export function StoryboardWorkspace({ initialStoryboardId }: { initialStoryboard
             setShotKeyFrames((prev) => ({
               ...prev,
               [n]: {
+                ...carried(prev[n]),
                 status: 'done', url,
                 history: history ?? prev[n]?.history,
                 inputs: inputs ?? null,
-                promptEdited: prev[n]?.promptEdited,
               },
             }));
           } else if (payload['type'] === 'shot_error') {
             const n = String(payload['shotNumber'] as number);
             const message = payload['message'] as string;
-            setShotKeyFrames((prev) => ({ ...prev, [n]: { status: 'error', url: null, error: message } }));
+            setShotKeyFrames((prev) => ({ ...prev, [n]: { ...carried(prev[n]), status: 'error', url: null, error: message } }));
           } else if (payload['type'] === 'done') {
             setState((prev) => (prev.phase === 'generating_shots' ? { ...prev, phase: 'shots_done' } : prev));
             setShotsGenerating(false);
@@ -1435,7 +1477,9 @@ export function StoryboardWorkspace({ initialStoryboardId }: { initialStoryboard
           renderStyle,
           styleKey: styleId,
           model: frame.inputs.model,
-          excluded: frame.inputs.excluded,
+          // What the board leaves out now — not what this render left out —
+          // so taking a prop out, or putting one back, flags the frame.
+          excluded: frame.excluded ?? [],
           refUrl: (entityId) => refStills[entityId]?.selected ?? null,
         });
         const reasons = staleReasons(frame.inputs, current);
@@ -1444,6 +1488,19 @@ export function StoryboardWorkspace({ initialStoryboardId }: { initialStoryboard
     }
     return out;
   }, [parsedForStale, shotKeyFrames, refStills, renderStyle, styleId]);
+  // Cuts the shot list itself says are worth a look. Cheap, and it is what
+  // surfaces an edit to one frame that clashes with the frame next to it.
+  const cutNotesByShot = useMemo(() => {
+    const out: Record<string, CutNote[]> = {};
+    if (!parsedForStale?.shots) return out;
+    for (const shot of parsedForStale.shots) {
+      try {
+        const notes = cutNotes(parsedForStale.shots, shot.shot_number);
+        if (notes.length > 0) out[String(shot.shot_number)] = notes;
+      } catch { /* a malformed legacy shot must not break the board */ }
+    }
+    return out;
+  }, [parsedForStale]);
   const staleShotNumbers = Object.keys(staleByShot).map(Number).sort((a, b) => a - b);
   const entityDisplayName = (entityId: string): string => {
     const all = [
@@ -1471,8 +1528,6 @@ export function StoryboardWorkspace({ initialStoryboardId }: { initialStoryboard
   const imagesComplete = totalEntities > 0 && approvedCount === totalEntities;
   const boardsComplete = state.phase === 'shots_done';
 
-  // Approved entities with stripped appearance labels — passed to RegenShotButton
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
   // The board's declared frame shape. Frames are rendered on the nearest canvas
   // the model offers and shown cropped to the exact ratio.
   const boardAspect: string | null = 'parsedJson' in state
@@ -1480,25 +1535,6 @@ export function StoryboardWorkspace({ initialStoryboardId }: { initialStoryboard
     : null;
   const frameAspect = cssAspectRatio(boardAspect);
 
-  const allParsedEntities: Array<{ id: string; name: string }> = isLoaded && 'parsedJson' in state
-    ? [
-        // eslint-disable-next-line @typescript-eslint/no-explicit-any
-        ...((state.parsedJson?.characters as any[]) ?? []).map((c: any) => ({
-          id: c.id as string,
-          name: ((c.name as string).split(/\s[—–]\s/)[0] ?? (c.name as string)).trim(),
-        })),
-        // eslint-disable-next-line @typescript-eslint/no-explicit-any
-        ...((state.parsedJson?.locations as any[]) ?? []).map((l: any) => ({
-          id: l.id as string,
-          name: l.name as string,
-        })),
-        // eslint-disable-next-line @typescript-eslint/no-explicit-any
-        ...((state.parsedJson?.props as any[]) ?? []).map((p: any) => ({
-          id: p.id as string,
-          name: ((p.name as string).split(/\s[—–]\s/)[0] ?? (p.name as string)).trim(),
-        })),
-      ]
-    : [];
 
   const tabDefs = [
     { id: 'storyboard' as Tab, label: 'Script Analysis', enabled: hasStoryboard, done: storyboardComplete },
@@ -2461,15 +2497,19 @@ export function StoryboardWorkspace({ initialStoryboardId }: { initialStoryboard
                   {/* Regen button — only show once there is a frame (done or error) */}
                   {'id' in state && (frame?.status === 'done' || frame?.status === 'error') && (
                     <div className="absolute top-2 right-2">
-                      <RegenShotButton
+                      <FrameEditor
                         storyboardId={state.id}
-                        shotNumber={shot.shot_number as number}
-                        keyFramePrompt={shot.key_frame_prompt as string | undefined}
-                        conditioningEntities={allParsedEntities.filter(e => Boolean(refStills[e.id]?.selected))}
-                        onSuccess={({ url, history, keyFramePrompt, inputs, promptEdited }) => {
+                        shot={shot as unknown as ParsedStoryboard['shots'][number]}
+                        parsed={state.parsedJson as unknown as ParsedStoryboard}
+                        frames={shotKeyFrames}
+                        refUrl={(entityId) => refStills[entityId]?.selected ?? null}
+                        frameAspect={frameAspect}
+                        onBoardChange={applyBoardChange}
+                        onRendered={({ url, history, keyFramePrompt, inputs, promptEdited }) => {
                           setShotKeyFrames((prev) => ({
                             ...prev,
                             [n]: {
+                              ...prev[n],
                               status: 'done', url,
                               history: history ?? prev[n]?.history,
                               inputs: inputs ?? null,
@@ -2477,7 +2517,7 @@ export function StoryboardWorkspace({ initialStoryboardId }: { initialStoryboard
                             },
                           }));
                           // The server persisted an edited prompt — adopt it, or
-                          // reopening the popover would show the old text.
+                          // reopening the editor would show the old text.
                           if (keyFramePrompt) {
                             updateShotPrompt(shot.shot_number as number, keyFramePrompt);
                           }
@@ -2554,6 +2594,13 @@ export function StoryboardWorkspace({ initialStoryboardId }: { initialStoryboard
                 </div>
                 {/* Metadata */}
                 <div className="p-4 space-y-1.5">
+                  {/* What the shot list says about the cuts either side — a prompt to look, not a verdict */}
+                  {(cutNotesByShot[n] ?? []).map((note, i) => (
+                    <p key={i} className="flex items-start gap-1.5 text-[11px] text-amber-800" title={note.text} data-testid="card-cut-note">
+                      <AlertTriangle className="h-3 w-3 flex-shrink-0 mt-0.5" />
+                      {note.short}
+                    </p>
+                  ))}
                   <div className="flex items-baseline gap-2.5">
                     <span className="text-[11px] font-mono font-semibold text-stone-400 tabular-nums w-7 flex-shrink-0">
                       {(shot.shot_label as string | undefined) ?? String(shot.shot_number as number).padStart(2, '0')}
