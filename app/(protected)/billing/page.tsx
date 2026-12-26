@@ -11,9 +11,9 @@ import { PACKS, isConfigured as stripeConfigured } from '@/src/lib/stripe';
 export const dynamic = 'force-dynamic';
 
 const MODEL_LABELS: Record<string, string> = {
-  'gemini-2.5-flash-image': 'Flash — fastest, best value',
-  'gemini-3.1-flash-image-preview': 'Flash 3.1 — sharper detail',
-  'gemini-3-pro-image-preview': 'Pro — highest fidelity',
+  'gemini-2.5-flash-image': 'Flash · fastest, best value',
+  'gemini-3.1-flash-image-preview': 'Flash 3.1 · sharper detail',
+  'gemini-3-pro-image-preview': 'Pro · highest fidelity',
 };
 
 function reasonLabel(reason: string): string {
@@ -22,7 +22,7 @@ function reasonLabel(reason: string): string {
     case 'purchase': return 'Purchase';
     case 'grant': return 'Added by admin';
     case 'refund': return 'Refund';
-    case 'debit': return 'Generation';
+    case 'debit': return 'Rendering';
     default: return reason;
   }
 }
@@ -48,30 +48,29 @@ export default async function BillingPage() {
   return (
     <div className="max-w-3xl mx-auto px-6 py-12 space-y-8">
       <div>
-        <h1 className="text-3xl font-semibold text-stone-900 tracking-tight">Billing</h1>
-        <p className="mt-1 text-stone-500 text-sm">Credits pay for image generation and script parsing.</p>
+        <h1 className="display text-4xl sm:text-5xl text-stone-950 animate-rise">Billing</h1>
+        <p className="mt-1 text-stone-500 text-sm">Credits pay for stills, frames and script reads.</p>
       </div>
 
       {/* Balance */}
-      <div className="glass rounded-2xl p-6">
+      <div className="glass rounded-3xl p-6">
         {isAdmin ? (
           <>
-            <p className="text-xs font-medium text-stone-500 uppercase tracking-wider">Balance</p>
-            <p className="text-3xl font-semibold text-stone-900 mt-1">Unlimited</p>
+            <p className="eyebrow">Balance</p>
+            <p className="slate text-6xl text-stone-950 mt-3">Unlimited</p>
             <p className="text-sm text-stone-500 mt-2">
-              You&rsquo;re an admin — generation runs on the house keys and isn&rsquo;t charged.
-              Your usage is still recorded below.
+              You&rsquo;re an admin, so nothing is charged. Your usage still shows below.
             </p>
           </>
         ) : (
           <>
-            <p className="text-xs font-medium text-stone-500 uppercase tracking-wider">Balance</p>
-            <p className="text-3xl font-semibold text-stone-900 mt-1 tabular-nums">
-              {balance} <span className="text-base font-normal text-stone-400">credits</span>
+            <p className="eyebrow">Balance</p>
+            <p className="slate text-7xl text-stone-950 mt-3">
+              {balance} <span className="text-base font-bold tracking-normal text-stone-400">credits</span>
             </p>
             {balance <= 20 && (
               <p className="text-sm text-amber-700 mt-2">
-                Running low — roughly {Math.max(0, Math.floor(balance / 42))} more storyboards at this level.
+                Running low. That&rsquo;s about {Math.max(0, Math.floor(balance / 42))} more boards.
               </p>
             )}
           </>
@@ -80,7 +79,7 @@ export default async function BillingPage() {
 
       {/* Packs */}
       <div className="space-y-3">
-        <h2 className="text-sm font-semibold text-stone-900">Top up</h2>
+        <h2 className="text-xl font-extrabold tracking-tight text-stone-950">Top up</h2>
         <BuyCredits
           configured={stripeConfigured()}
           packs={PACKS.map((p) => ({
@@ -95,48 +94,48 @@ export default async function BillingPage() {
 
       {/* What things cost */}
       <div className="space-y-3">
-        <h2 className="text-sm font-semibold text-stone-900">What things cost</h2>
-        <div className="glass rounded-2xl divide-y divide-stone-100">
+        <h2 className="text-xl font-extrabold tracking-tight text-stone-950">What things cost</h2>
+        <div className="glass rounded-3xl divide-y divide-black/[0.06]">
           {Object.entries(IMAGE_CREDIT_COST).map(([model, cost]) => (
             <div key={model} className="flex items-center justify-between px-5 py-3">
-              <span className="text-sm text-stone-700">{MODEL_LABELS[model] ?? model}</span>
-              <span className="text-sm text-stone-500 tabular-nums">
+              <span className="text-sm font-semibold text-stone-800">{MODEL_LABELS[model] ?? model}</span>
+              <span className="num text-sm font-bold text-stone-950">
                 {cost} {cost === 1 ? 'credit' : 'credits'} / image
               </span>
             </div>
           ))}
           <div className="flex items-center justify-between px-5 py-3">
-            <span className="text-sm text-stone-700">Script parse</span>
-            <span className="text-sm text-stone-500 tabular-nums">{PARSE_CREDIT_COST} credits</span>
+            <span className="text-sm font-semibold text-stone-800">Reading a script</span>
+            <span className="num text-sm font-bold text-stone-950">{PARSE_CREDIT_COST} credits</span>
           </div>
         </div>
-        <p className="text-xs text-stone-400">
-          A typical 24-shot storyboard uses about 42 credits on Flash — reference stills included.
-          Anything that fails to render is refunded automatically.
+        <p className="text-xs font-medium text-stone-500">
+          A typical 24-shot board uses about 42 credits on Flash, stills included.
+          Anything that fails to render is refunded.
         </p>
       </div>
 
       {/* History */}
       <div className="space-y-3">
-        <h2 className="text-sm font-semibold text-stone-900">History</h2>
+        <h2 className="text-xl font-extrabold tracking-tight text-stone-950">History</h2>
         {entries.length === 0 ? (
-          <div className="glass rounded-2xl p-8 text-center">
-            <p className="text-sm text-stone-400">Nothing yet.</p>
+          <div className="glass rounded-3xl p-8 text-center">
+            <p className="text-sm font-medium text-stone-500">Nothing yet.</p>
           </div>
         ) : (
-          <div className="glass rounded-2xl divide-y divide-stone-100">
+          <div className="glass rounded-3xl divide-y divide-black/[0.06]">
             {entries.map((entry) => (
               <div key={entry.id} className="flex items-center justify-between gap-4 px-5 py-3">
                 <div className="min-w-0">
-                  <p className="text-sm text-stone-700">{reasonLabel(entry.reason)}</p>
-                  {entry.note && <p className="text-xs text-stone-400 truncate">{entry.note}</p>}
+                  <p className="text-sm font-semibold text-stone-800">{reasonLabel(entry.reason)}</p>
+                  {entry.note && entry.note !== reasonLabel(entry.reason) && <p className="text-xs font-medium text-stone-500 truncate">{entry.note}</p>}
                 </div>
                 <div className="flex items-center gap-3 flex-shrink-0">
-                  <span className="text-xs text-stone-400">
+                  <span className="text-xs font-medium text-stone-500">
                     {entry.created_at.toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })}
                   </span>
                   <span
-                    className={`text-sm tabular-nums font-medium ${entry.delta > 0 ? 'text-green-700' : 'text-stone-600'}`}
+                    className={`num text-sm font-extrabold ${entry.delta > 0 ? 'text-emerald-700' : 'text-stone-950'}`}
                   >
                     {entry.delta > 0 ? '+' : ''}{entry.delta}
                   </span>
@@ -150,7 +149,7 @@ export default async function BillingPage() {
       {isAdmin && (
         <div className="space-y-3">
           <div className="flex items-center gap-2">
-            <h2 className="text-sm font-semibold text-stone-900">Accounts</h2>
+            <h2 className="text-xl font-extrabold tracking-tight text-stone-950">Accounts</h2>
             <Badge variant="outline">Admin</Badge>
           </div>
           <AdminGrantPanel />
@@ -158,7 +157,7 @@ export default async function BillingPage() {
       )}
 
       <div className="pt-2">
-        <Link href="/list" className="text-xs text-stone-400 hover:text-stone-700 transition-colors">
+        <Link href="/list" className="text-xs font-medium text-stone-500 hover:text-stone-700 transition-colors">
           ← Back to projects
         </Link>
       </div>

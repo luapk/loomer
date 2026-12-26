@@ -26,7 +26,7 @@ test.describe('board look', () => {
     await signUp(page, email);
     const id = await seedWithReference(email, 'WATERCOLOUR_SKETCH', 'PHOTOREAL');
     await page.goto(`/storyboard/${id}`);
-    await page.getByRole('button', { name: 'Elements' }).click();
+    await page.getByRole('tab', { name: 'Elements' }).click();
     const notice = page.getByTestId('ref-style-notice');
     await expect(notice).toContainText('1 approved reference was made in Photoreal');
     await expect(notice).toContainText('now set to Pencil and watercolour');
@@ -40,7 +40,7 @@ test.describe('board look', () => {
     for (const madeIn of ['PHOTOREAL', null, 'UPLOAD']) {
       const id = await seedWithReference(email, 'PHOTOREAL', madeIn);
       await page.goto(`/storyboard/${id}`);
-      await page.getByRole('button', { name: 'Elements' }).click();
+      await page.getByRole('tab', { name: 'Elements' }).click();
       await expect(page.getByText('Test Character').first()).toBeVisible();
       await expect(page.getByTestId('ref-style-notice')).toHaveCount(0);
     }
@@ -51,7 +51,7 @@ test.describe('board look', () => {
     await signUp(page, email);
     const id = await seedWithReference(email, 'WATERCOLOUR_SKETCH', 'UPLOAD');
     await page.goto(`/storyboard/${id}`);
-    await page.getByRole('button', { name: 'Elements' }).click();
+    await page.getByRole('tab', { name: 'Elements' }).click();
     await expect(page.getByText('Test Character').first()).toBeVisible();
     await expect(page.getByTestId('ref-style-notice')).toHaveCount(0);
   });

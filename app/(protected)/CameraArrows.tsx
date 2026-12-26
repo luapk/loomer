@@ -88,7 +88,7 @@ function HorizontalArrow({ right, label }: { right: boolean; label: string }) {
       <text
         x={160} y={54}
         textAnchor="middle"
-        fontFamily="'Courier New', monospace"
+        fontFamily="var(--font-sans), sans-serif"
         fontSize={13}
         fontWeight="bold"
         letterSpacing="0.12em"
@@ -120,7 +120,7 @@ function VerticalArrow({ up, label }: { up: boolean; label: string }) {
       <text
         x={256} y={220}
         textAnchor="middle"
-        fontFamily="'Courier New', monospace"
+        fontFamily="var(--font-sans), sans-serif"
         fontSize={11}
         fontWeight="bold"
         letterSpacing="0.1em"
@@ -164,7 +164,7 @@ function DollyInArrows({ label }: { label: string }) {
       <text
         x={160} y={118}
         textAnchor="middle"
-        fontFamily="'Courier New', monospace"
+        fontFamily="var(--font-sans), sans-serif"
         fontSize={13}
         fontWeight="bold"
         letterSpacing="0.12em"
@@ -207,7 +207,7 @@ function DollyOutArrows({ label }: { label: string }) {
       <text
         x={160} y={118}
         textAnchor="middle"
-        fontFamily="'Courier New', monospace"
+        fontFamily="var(--font-sans), sans-serif"
         fontSize={13}
         fontWeight="bold"
         letterSpacing="0.12em"
@@ -249,7 +249,7 @@ function ArcArrow({ label }: { label: string }) {
       <text
         x={160} y={118}
         textAnchor="middle"
-        fontFamily="'Courier New', monospace"
+        fontFamily="var(--font-sans), sans-serif"
         fontSize={13}
         fontWeight="bold"
         letterSpacing="0.12em"

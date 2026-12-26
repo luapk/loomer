@@ -54,19 +54,19 @@ export function NavMenu({ email, isAdmin }: { email: string; isAdmin: boolean })
         onClick={() => setOpen((prev) => !prev)}
         aria-label={open ? 'Close menu' : 'Open menu'}
         aria-expanded={open}
-        className="h-10 w-10 rounded-full bg-white/90 backdrop-blur-sm shadow-sm border border-stone-200 flex items-center justify-center text-stone-700 hover:text-stone-900 hover:border-stone-300 transition-colors"
+        className="h-10 w-10 rounded-full bg-white shadow-sm border border-black/[0.08] flex items-center justify-center text-stone-950 hover:scale-105 active:scale-95 transition-transform duration-200"
       >
         {open ? <X className="h-4 w-4" /> : <Menu className="h-4 w-4" />}
       </button>
 
       {open && (
-        <div className="absolute right-0 mt-2 w-60 rounded-xl bg-white shadow-lg border border-stone-200 overflow-hidden">
-          <div className="px-4 py-3 border-b border-stone-100">
-            <p className="text-xs text-stone-500 truncate">{email}</p>
-            <p className="text-xs text-stone-400 mt-0.5 tabular-nums">
+        <div className="absolute right-0 mt-2 w-64 rounded-3xl bg-white shadow-2xl border border-black/[0.06] overflow-hidden animate-pop origin-top-right">
+          <div className="px-4 py-3 border-b border-black/[0.06]">
+            <p className="text-[13px] font-bold text-stone-950 truncate">{email}</p>
+            <p className="text-xs font-medium text-stone-500 mt-0.5 tabular-nums">
               {isAdmin
-                ? 'Admin — generation not charged'
-                : balance === null ? 'Checking credits…' : `${balance} credits`}
+                ? 'Admin · nothing charged'
+                : balance === null ? 'One moment…' : `${balance} credits`}
             </p>
           </div>
 
@@ -76,15 +76,15 @@ export function NavMenu({ email, isAdmin }: { email: string; isAdmin: boolean })
                 key={href}
                 href={href}
                 onClick={() => setOpen(false)}
-                className="flex items-center gap-3 px-4 py-2.5 text-sm text-stone-700 hover:bg-stone-50 transition-colors"
+                className="flex items-center gap-3 px-4 py-2.5 text-sm font-bold text-stone-900 hover:bg-stone-900/[0.05] transition-colors"
               >
-                <Icon className="h-4 w-4 text-stone-400" />
+                <Icon className="h-4 w-4 text-stone-950" strokeWidth={2.2} />
                 {label}
               </Link>
             ))}
           </nav>
 
-          <div className="border-t border-stone-100 py-1">
+          <div className="border-t border-black/[0.06] py-1">
             <button
               type="button"
               onClick={async () => {
@@ -93,7 +93,7 @@ export function NavMenu({ email, isAdmin }: { email: string; isAdmin: boolean })
                 router.push('/login');
                 router.refresh();
               }}
-              className="w-full flex items-center gap-3 px-4 py-2.5 text-sm text-stone-500 hover:bg-stone-50 hover:text-stone-800 transition-colors"
+              className="w-full flex items-center gap-3 px-4 py-2.5 text-sm font-bold text-stone-500 hover:bg-stone-900/[0.05] hover:text-stone-950 transition-colors"
             >
               <LogOut className="h-4 w-4 text-stone-400" />
               Sign out

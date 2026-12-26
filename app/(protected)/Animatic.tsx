@@ -8,6 +8,16 @@ import {
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
+
+/**
+ * The interface typeface as a canvas font-family. next/font serves it under a
+ * generated name, so the export has to read that name back from the page.
+ */
+function canvasSans(): string {
+  const family = getComputedStyle(document.documentElement).getPropertyValue('--font-sans').trim();
+  return family ? `${family}, sans-serif` : 'sans-serif';
+}
+
 interface AnimaticProps {
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   shots: any[];
@@ -432,7 +442,7 @@ export function Animatic({
         ctx.fillStyle = '#1c1c1c';
         ctx.fillRect(0, 0, CANVAS_W, CANVAS_H);
         ctx.fillStyle = '#555';
-        ctx.font = `bold 72px "JetBrains Mono", monospace`;
+        ctx.font = `800 72px ${canvasSans()}`;
         ctx.textAlign = 'center';
         ctx.textBaseline = 'middle';
         // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -479,7 +489,7 @@ export function Animatic({
             // eslint-disable-next-line @typescript-eslint/no-explicit-any
             const dlg: string = ((shots[i] as any).dialogue as string | undefined) ?? '';
             if (dlg.trim()) {
-              const lines = wrapText(ctx, dlg, CANVAS_W - 180, '42px "Newsreader", serif');
+              const lines = wrapText(ctx, dlg, CANVAS_W - 180, `600 42px ${canvasSans()}`);
               const lineH = 57;
               const boxH = lines.length * lineH + 36;
               const boxY = CANVAS_H - boxH - 60;
@@ -489,7 +499,7 @@ export function Animatic({
               ctx.fill();
 
               ctx.fillStyle = '#ffffff';
-              ctx.font = '42px "Newsreader", serif';
+              ctx.font = `600 42px ${canvasSans()}`;
               ctx.textAlign = 'center';
               ctx.textBaseline = 'alphabetic';
               lines.forEach((line, li) => {
@@ -572,16 +582,16 @@ export function Animatic({
                 <>
                   <Loader2 className="h-6 w-6 text-stone-500 animate-spin" />
                   <p
-                    style={{ fontFamily: "'JetBrains Mono', monospace", fontSize: 11, letterSpacing: '0.14em', textTransform: 'uppercase' }}
+                    style={{ fontSize: 13, fontWeight: 700, letterSpacing: '-0.005em', fontVariantNumeric: 'tabular-nums' }}
                     className="text-stone-500"
                   >
-                    Rendering…
+                    Rendering
                   </p>
                 </>
               ) : (
                 <>
                   <p
-                    style={{ fontFamily: "'JetBrains Mono', monospace", fontSize: 28, letterSpacing: '0.04em', fontWeight: 'bold' }}
+                    style={{ fontSize: 44, letterSpacing: '-0.05em', fontWeight: 800, fontVariantNumeric: 'tabular-nums', lineHeight: 1 }}
                     className="text-stone-600"
                   >
                     {currentShot?.shot_label
@@ -590,7 +600,7 @@ export function Animatic({
                   </p>
                   {descriptor && (
                     <p
-                      style={{ fontFamily: "'JetBrains Mono', monospace", fontSize: 10, letterSpacing: '0.16em', textTransform: 'uppercase' }}
+                      style={{ fontSize: 12, fontWeight: 700, letterSpacing: '-0.005em', fontVariantNumeric: 'tabular-nums' }}
                       className="text-stone-600 max-w-xs text-center"
                     >
                       {descriptor}
@@ -622,7 +632,7 @@ export function Animatic({
             >
               <div className="bg-black/70 rounded-lg px-4 py-2 max-w-2xl">
                 <p
-                  style={{ fontFamily: "'Newsreader', Georgia, serif", fontSize: 16, lineHeight: 1.45, color: '#ffffff' }}
+                  style={{ fontSize: 16, fontWeight: 600, lineHeight: 1.4, color: '#ffffff' }}
                   className="text-center"
                 >
                   {dialogue}
@@ -634,7 +644,7 @@ export function Animatic({
           {/* Shot counter — top-right corner */}
           <div className="absolute top-3 right-3 bg-black/60 rounded px-2 py-1">
             <span
-              style={{ fontFamily: "'JetBrains Mono', monospace", fontSize: 10, letterSpacing: '0.12em' }}
+              style={{ fontSize: 12, fontWeight: 700, letterSpacing: '-0.005em', fontVariantNumeric: 'tabular-nums' }}
               className="text-white/80"
             >
               {pad2(currentIndex + 1)} / {pad2(totalShots)}
@@ -689,10 +699,10 @@ export function Animatic({
           {/* Shot info */}
           <div className="flex-1 min-w-0">
             <p
-              style={{ fontFamily: "'JetBrains Mono', monospace", fontSize: 10, letterSpacing: '0.12em', textTransform: 'uppercase' }}
+              style={{ fontSize: 12, fontWeight: 700, letterSpacing: '-0.005em', fontVariantNumeric: 'tabular-nums' }}
               className="text-stone-600 truncate"
             >
-              {shotLabel}{descriptor ? ` — ${descriptor}` : ''}
+              {shotLabel}{descriptor ? ` · ${descriptor}` : ''}
             </p>
           </div>
 
@@ -705,7 +715,7 @@ export function Animatic({
                 ? 'bg-stone-900 text-white border-stone-900'
                 : 'bg-white text-stone-500 border-stone-200 hover:border-stone-400'
             }`}
-            style={{ fontFamily: "'JetBrains Mono', monospace", fontSize: 9, letterSpacing: '0.1em' }}
+            style={{ fontSize: 12, fontWeight: 700, letterSpacing: '-0.005em', fontVariantNumeric: 'tabular-nums' }}
             title="Cross-dissolve between shots"
           >
             <Blend className="h-3 w-3" />
@@ -735,7 +745,7 @@ export function Animatic({
                     ? 'bg-stone-900 text-white border-stone-900'
                     : 'bg-white text-stone-500 border-stone-200 hover:border-stone-400'
                 }`}
-                style={{ fontFamily: "'JetBrains Mono', monospace", fontSize: 9, letterSpacing: '0.1em' }}
+                style={{ fontSize: 12, fontWeight: 700, letterSpacing: '-0.005em', fontVariantNumeric: 'tabular-nums' }}
                 title={audioUrl ? 'Replace music track' : 'Add music track'}
               >
                 {audioUploading ? <Loader2 className="h-3 w-3 animate-spin" /> : <Music className="h-3 w-3" />}
@@ -756,7 +766,7 @@ export function Animatic({
                     ? 'bg-stone-900 text-white'
                     : 'bg-stone-100 text-stone-500 hover:bg-stone-200'
                 }`}
-                style={{ fontFamily: "'JetBrains Mono', monospace", fontSize: 9, letterSpacing: '0.1em' }}
+                style={{ fontSize: 12, fontWeight: 700, letterSpacing: '-0.005em', fontVariantNumeric: 'tabular-nums' }}
               >
                 {s}×
               </button>
@@ -770,8 +780,8 @@ export function Animatic({
               onClick={() => { void doExport(); }}
               disabled={exporting}
               className="h-8 px-3 flex items-center gap-1.5 rounded-lg border border-stone-200 bg-white text-stone-600 hover:border-stone-400 hover:text-stone-900 disabled:opacity-50 disabled:cursor-not-allowed transition-colors text-xs"
-              style={{ fontFamily: "'JetBrains Mono', monospace", fontSize: 9, letterSpacing: '0.12em', textTransform: 'uppercase' }}
-              title="Exports in real time — keep this tab in the foreground"
+              style={{ fontSize: 12, fontWeight: 700, letterSpacing: '-0.005em', fontVariantNumeric: 'tabular-nums' }}
+              title="Exports play through in real time, so keep this tab in front"
             >
               {exporting ? (
                 <>
@@ -788,9 +798,9 @@ export function Animatic({
           ) : (
             <span
               className="text-xs text-stone-400"
-              style={{ fontFamily: "'JetBrains Mono', monospace", fontSize: 9, letterSpacing: '0.12em' }}
+              style={{ fontSize: 12, fontWeight: 700, letterSpacing: '-0.005em', fontVariantNumeric: 'tabular-nums' }}
             >
-              Export not supported in this browser
+              Export needs Chrome, Edge or Firefox
             </span>
           )}
         </div>
@@ -823,7 +833,7 @@ export function Animatic({
               <div className="flex-shrink-0 flex items-center gap-2">
                 <span
                   className="text-stone-500 tabular-nums"
-                  style={{ fontFamily: "'JetBrains Mono', monospace", fontSize: 9, letterSpacing: '0.08em' }}
+                  style={{ fontSize: 12, fontWeight: 700, letterSpacing: '-0.005em', fontVariantNumeric: 'tabular-nums' }}
                 >
                   IN {trimStart.toFixed(1)}s
                 </span>
@@ -878,7 +888,7 @@ export function Animatic({
                 ) : (
                   <div className="absolute inset-0 flex items-center justify-center">
                     <span
-                      style={{ fontFamily: "'JetBrains Mono', monospace", fontSize: 8, letterSpacing: '0.08em' }}
+                      style={{ fontSize: 11, fontWeight: 700, letterSpacing: '-0.005em', fontVariantNumeric: 'tabular-nums' }}
                       className="text-stone-500"
                     >
                       {s.shot_label ?? pad2(s.shot_number as number)}

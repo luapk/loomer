@@ -56,14 +56,14 @@ export function AdminGrantPanel() {
         await load();
       }
     } catch {
-      setError('Network error');
+      setError('Lost the connection. Try again.');
     }
     setBusy(null);
   }
 
   if (rows === null) {
     return (
-      <div className="glass rounded-2xl p-6 flex items-center gap-2 text-xs text-stone-400">
+      <div className="glass rounded-3xl p-6 flex items-center gap-2 text-xs font-medium text-stone-500">
         <Loader2 className="h-3.5 w-3.5 animate-spin" />
         Loading accounts…
       </div>
@@ -73,14 +73,14 @@ export function AdminGrantPanel() {
   return (
     <div className="space-y-2">
       {error && <p className="text-xs text-red-600">{error}</p>}
-      <div className="glass rounded-2xl divide-y divide-stone-100">
+      <div className="glass rounded-3xl divide-y divide-black/[0.06]">
         {rows.map((row) => (
           <div key={row.id} className="flex items-center justify-between gap-4 px-5 py-3">
             <div className="min-w-0">
               <p className="text-sm text-stone-800 truncate">{row.email}</p>
-              <p className="text-xs text-stone-400 tabular-nums">
+              <p className="text-xs font-medium text-stone-500 tabular-nums">
                 {row.role === 'ADMIN'
-                  ? 'Admin — not charged'
+                  ? 'Admin · not charged'
                   : `${row.balance} credits · ${row.spent} spent`}
               </p>
             </div>

@@ -57,7 +57,7 @@ export function StylesManager({ maxStyles, maxImages }: { maxStyles: number; max
         await load();
       }
     } catch {
-      setError('Network error');
+      setError('Lost the connection. Try again.');
     }
     setSaving(false);
   }
@@ -77,7 +77,7 @@ export function StylesManager({ maxStyles, maxImages }: { maxStyles: number; max
         await load();
       }
     } catch {
-      setError('Network error');
+      setError('Lost the connection. Try again.');
     }
     setBusyStyle(null);
     const input = addFileInputs.current[styleId];
@@ -112,7 +112,7 @@ export function StylesManager({ maxStyles, maxImages }: { maxStyles: number; max
 
   if (styles === null) {
     return (
-      <div className="glass rounded-2xl p-8 flex items-center gap-2 text-xs text-stone-400">
+      <div className="glass rounded-3xl p-8 flex items-center gap-2 text-xs font-medium text-stone-500">
         <Loader2 className="h-3.5 w-3.5 animate-spin" />
         Loading styles…
       </div>
@@ -127,25 +127,25 @@ export function StylesManager({ maxStyles, maxImages }: { maxStyles: number; max
 
       {/* Saved styles */}
       {styles.length === 0 && !creating ? (
-        <div className="glass rounded-2xl p-12 text-center">
+        <div className="glass rounded-3xl p-12 text-center">
           <Upload className="h-8 w-8 text-stone-300 mx-auto mb-3" />
-          <p className="text-sm text-stone-500">No styles saved yet.</p>
-          <p className="text-xs text-stone-400 mt-1">
+          <p className="text-sm text-stone-500">No styles yet. Add one below.</p>
+          <p className="text-xs font-medium text-stone-500 mt-1">
             Upload up to {maxImages} frames that share a look, and name it after its director.
           </p>
         </div>
       ) : (
         <div className="space-y-3">
           {styles.map((style) => (
-            <div key={style.id} className="glass rounded-2xl p-5 space-y-3">
+            <div key={style.id} className="glass rounded-3xl p-5 space-y-3">
               <div className="flex items-start justify-between gap-3">
                 <input
                   defaultValue={style.name}
                   onBlur={(e) => { void renameStyle(style.id, e.target.value); }}
-                  className="text-sm font-medium text-stone-900 bg-transparent border-0 border-b border-transparent hover:border-stone-200 focus:border-stone-400 focus:outline-none py-0.5 flex-1 min-w-0"
+                  className="text-sm font-bold text-stone-950 bg-transparent border-0 border-b border-transparent hover:border-stone-200 focus:border-stone-400 focus:outline-none py-0.5 flex-1 min-w-0"
                 />
                 <div className="flex items-center gap-2 flex-shrink-0">
-                  <span className="text-xs text-stone-400 tabular-nums">
+                  <span className="text-xs font-medium text-stone-500 tabular-nums">
                     {style.imageUrls.length}/{maxImages}
                   </span>
                   {pendingDelete === style.id ? (
@@ -224,7 +224,7 @@ export function StylesManager({ maxStyles, maxImages }: { maxStyles: number; max
               {/* How the machine read the look — the director's check that it
                   understood the reference set. */}
               {busyStyle === style.id ? (
-                <p className="text-xs text-stone-400 flex items-center gap-1.5">
+                <p className="text-xs font-medium text-stone-500 flex items-center gap-1.5">
                   <Loader2 className="h-3 w-3 animate-spin" />
                   Reading the style…
                 </p>
@@ -233,7 +233,7 @@ export function StylesManager({ maxStyles, maxImages }: { maxStyles: number; max
                   {style.summary}
                 </p>
               ) : style.imageUrls.length > 0 ? (
-                <p className="text-xs text-stone-400">
+                <p className="text-xs font-medium text-stone-500">
                   Style description unavailable — add or replace an image to retry.
                 </p>
               ) : null}
@@ -244,20 +244,20 @@ export function StylesManager({ maxStyles, maxImages }: { maxStyles: number; max
 
       {/* Create */}
       {creating ? (
-        <div className="glass rounded-2xl p-5 space-y-4">
+        <div className="glass rounded-3xl p-5 space-y-4">
           <div className="space-y-1.5">
-            <label className="text-xs font-medium text-stone-600">Style name</label>
+            <label className="text-sm font-extrabold tracking-tight text-stone-950">Style name</label>
             <input
               value={newName}
               onChange={(e) => setNewName(e.target.value)}
-              placeholder="e.g. MICHAEL MANN"
+              placeholder="MICHAEL MANN"
               autoFocus
               className="w-full rounded-lg border border-stone-200 px-3 py-2 text-sm focus:outline-none focus:border-stone-400"
             />
           </div>
 
           <div className="space-y-1.5">
-            <label className="text-xs font-medium text-stone-600">
+            <label className="text-sm font-extrabold tracking-tight text-stone-950">
               Reference images <span className="text-stone-400">— up to {maxImages}</span>
             </label>
             <input

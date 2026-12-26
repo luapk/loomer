@@ -70,7 +70,7 @@ check('frames without a record are not judged', staleReasons(null, base).length 
 const newRef = computeFrameInputs(ctx({ refUrl: (id) => (id === 'CHAR-VINNIE' ? 'https://b/vinnie-2.png' : refs[id] ?? null) }));
 const r1 = staleReasons(base, newRef);
 check('a replaced reference is the only reason', r1.length === 1 && r1[0]?.kind === 'ref_changed' && (r1[0] as { entityId: string }).entityId === 'CHAR-VINNIE', JSON.stringify(r1));
-check('reason reads plainly', describeStaleReason(r1[0]!, () => 'Vinnie') === 'Vinnie has a different reference image.');
+check('reason reads plainly', describeStaleReason(r1[0]!, () => 'Vinnie') === 'Vinnie has a new still.');
 
 const lostRef = staleReasons(base, computeFrameInputs(ctx({ refUrl: (id) => (id === 'PROP-ROPE' ? null : refs[id] ?? null) })));
 check('a removed reference is noticed', lostRef.some((r) => r.kind === 'ref_removed'));

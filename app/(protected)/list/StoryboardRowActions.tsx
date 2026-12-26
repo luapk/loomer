@@ -44,7 +44,7 @@ export function StoryboardRenameButton({ id, title }: { id: string; title: strin
             if (e.key === 'Enter') { void save(); }
             if (e.key === 'Escape') { cancel(); }
           }}
-          className="flex-1 min-w-0 text-sm font-medium text-stone-900 bg-transparent border-b border-stone-400 focus:outline-none focus:border-stone-700 px-0 py-0.5"
+          className="flex-1 min-w-0 text-sm font-bold text-stone-950 bg-transparent border-b border-stone-400 focus:outline-none focus:border-stone-700 px-0 py-0.5"
         />
         <button type="button" onClick={() => void save()} title="Save" className="p-1 rounded hover:bg-stone-100 text-stone-500 hover:text-stone-900">
           <Check className="h-3.5 w-3.5" />
@@ -59,7 +59,7 @@ export function StoryboardRenameButton({ id, title }: { id: string; title: strin
   return (
     <button
       type="button"
-      title="Rename project"
+      title="Rename"
       onClick={() => { setDraft(title); setEditing(true); }}
       className="p-1 rounded hover:bg-stone-100 text-stone-400 hover:text-stone-700 opacity-0 group-hover:opacity-100 transition-opacity flex-shrink-0"
     >
@@ -86,7 +86,7 @@ export function StoryboardRowActions({ id }: { id: string }) {
   if (confirming) {
     return (
       <div className="flex items-center gap-2">
-        <span className="text-xs text-stone-500">Delete?</span>
+        <span className="text-xs text-stone-500">Delete this board?</span>
         <Button
           size="sm"
           variant="destructive"
@@ -115,7 +115,7 @@ export function StoryboardRowActions({ id }: { id: string }) {
       variant="ghost"
       onClick={handleDelete}
       className="h-7 w-7 p-0 text-stone-400 hover:text-red-500 hover:bg-red-50"
-      title="Delete storyboard"
+      title="Delete this board"
     >
       <Trash2 className="h-3.5 w-3.5" />
     </Button>

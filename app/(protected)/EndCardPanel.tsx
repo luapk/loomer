@@ -86,7 +86,7 @@ export function EndCardPanel({
       });
       if (!res.ok) {
         const data = await res.json().catch(() => ({})) as { error?: string };
-        setError(data.error ?? 'Could not save the end card.');
+        setError(data.error ?? 'Couldn’t save the end card. Try again.');
       } else {
         const data = await res.json() as { endCard: EndCard };
         onChange(data.endCard);
@@ -94,7 +94,7 @@ export function EndCardPanel({
       }
     } catch (err) {
       // Cross-origin images taint the canvas; that's the likely failure here.
-      setError(err instanceof Error ? err.message : 'Could not build the end card.');
+      setError(err instanceof Error ? err.message : 'Couldn’t build the end card. Try again.');
     }
     setBusy(false);
   }
@@ -114,13 +114,13 @@ export function EndCardPanel({
       });
       if (!res.ok) {
         const data = await res.json().catch(() => ({})) as { error?: string };
-        setError(data.error ?? 'Upload failed.');
+        setError(data.error ?? 'That upload didn’t work. Try again.');
       } else {
         const data = await res.json() as { endCard: EndCard };
         onChange(data.endCard);
       }
     } catch {
-      setError('Network error.');
+      setError('Lost the connection. Try again.');
     }
     setBusy(false);
     if (fileInput.current) fileInput.current.value = '';
@@ -139,9 +139,9 @@ export function EndCardPanel({
     <div className="space-y-3">
       <div className="flex items-center justify-between">
         <div>
-          <p className="text-xs font-medium text-stone-600">End card</p>
-          <p className="text-xs text-stone-400 mt-0.5">
-            The board&rsquo;s closing frame — a logo over the last shot, or a card of your own.
+          <p className="text-sm font-extrabold tracking-tight text-stone-950">End card</p>
+          <p className="text-xs font-medium text-stone-500 mt-0.5">
+            The closing frame: your logo over the last shot, or a card of your own.
           </p>
         </div>
         {endCard && (
@@ -149,7 +149,7 @@ export function EndCardPanel({
             type="button"
             onClick={() => { void remove(); }}
             disabled={busy}
-            className="text-xs text-stone-400 hover:text-red-600 transition-colors disabled:opacity-50 flex items-center gap-1"
+            className="text-xs font-medium text-stone-500 hover:text-red-600 transition-colors disabled:opacity-50 flex items-center gap-1"
           >
             <Trash2 className="h-3 w-3" />
             Remove
@@ -222,11 +222,11 @@ export function EndCardPanel({
 
       {/* Endline */}
       <div className="space-y-1.5">
-        <label className="text-xs font-medium text-stone-600">Endline <span className="text-stone-400">— optional</span></label>
+        <label className="text-sm font-extrabold tracking-tight text-stone-950">Endline <span className="text-stone-400">(optional)</span></label>
         <input
           value={endline}
           onChange={(e) => setEndline(e.target.value)}
-          placeholder="e.g. Every story starts somewhere."
+          placeholder="Every story starts somewhere."
           maxLength={200}
           className="w-full rounded-lg border border-stone-200 px-3 py-2 text-sm focus:outline-none focus:border-stone-400"
         />
@@ -267,7 +267,7 @@ export function EndCardPanel({
           {preview ? 'Update end card' : 'Build end card'}
         </button>
         {mode === 'overlay' && !lastFrameUrl && (
-          <span className="text-xs text-stone-400">Generate the board first for a frame to sit on.</span>
+          <span className="text-xs font-medium text-stone-500">Render the board first, so there’s a last frame to sit it on.</span>
         )}
       </div>
 

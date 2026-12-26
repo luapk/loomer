@@ -36,10 +36,26 @@ export type FanOut = { groups: number; groupsDone: number; concurrency: number }
 type Step = 'plan' | 'shots' | 'parse';
 const STEP_ORDER: Step[] = ['plan', 'shots', 'parse'];
 const STEP_LABEL: Record<Step, string> = {
-  plan: 'Bible and shot list',
-  shots: 'Shot blocks',
-  parse: 'Shot breakdown',
+  plan: 'Cast and plan',
+  shots: 'Writing the shots',
+  parse: 'Putting it together',
 };
+
+/**
+ * A clock whose digits tick over one at a time: only a digit that changed is
+ * re-mounted, so the seconds move and the minutes sit still.
+ */
+function Clock({ value }: { value: string }) {
+  return (
+    <span className="num inline-flex" aria-hidden>
+      {value.split('').map((ch, i) => (
+        <span key={`${i}-${ch}`} className={/\d/.test(ch) ? 'inline-block animate-tick' : 'inline-block'}>
+          {ch}
+        </span>
+      ))}
+    </span>
+  );
+}
 
 export function GenerationProgress({
   stage,
@@ -139,60 +155,58 @@ export function GenerationProgress({
 
   const label =
     step === 'parse'
-      ? parseStats
-        ? parseComplete ? 'Assembling the shot list' : `Extracting shots — ${parseStats.done} of ${parseStats.jobs} passes complete`
-        : 'Reading the storyboard'
+      ? parseComplete ? 'Nearly there' : parseStats ? 'Putting the board together' : 'Reading it back'
       : step === 'shots' && fanOut && writing.totalShots
-        ? `Writing shot blocks — ${Math.min(writing.shotsWritten, writing.totalShots)} of ${writing.totalShots} under way`
+        ? 'Writing the shots'
         : writing.label;
 
   const detail =
-    step === 'shots' && fanOut
-      ? `${fanOut.groupsDone} of ${fanOut.groups} group${fanOut.groups === 1 ? '' : 's'} finished · ${Math.min(fanOut.concurrency, fanOut.groups)} at a time`
+    step === 'shots' && fanOut && writing.totalShots
+      ? `${Math.min(writing.shotsWritten, writing.totalShots)} of ${writing.totalShots} under way`
       : step === 'parse' && parseStats
-        ? `${parseStats.shots} shot${parseStats.shots === 1 ? '' : 's'} across ${parseStats.jobs} parallel pass${parseStats.jobs === 1 ? '' : 'es'}`
+        ? `${parseStats.shots} shot${parseStats.shots === 1 ? '' : 's'}`
         : writing.characters + writing.locations + writing.props > 0
           ? `${writing.characters} character${writing.characters === 1 ? '' : 's'} · ${writing.locations} location${writing.locations === 1 ? '' : 's'} · ${writing.props} prop${writing.props === 1 ? '' : 's'}` +
             (writing.totalShots !== null ? ` · ${writing.totalShots} shots planned` : '')
           : null;
 
+  const left = countdown ?? estimate;
+
   return (
-    <div className="glass rounded-2xl p-5 space-y-4" data-testid="generation-progress">
+    <div className="glass rounded-3xl p-6 sm:p-7 space-y-6 animate-rise" data-testid="generation-progress">
       {/* What is happening, and the countdown for it */}
-      <div className="flex items-start justify-between gap-4">
-        <div className="min-w-0">
-          <div className="flex items-center gap-2">
-            <Loader2 className="h-3.5 w-3.5 animate-spin text-stone-500 flex-shrink-0" />
-            <p className="text-sm font-medium text-stone-900 truncate">{label}</p>
-          </div>
-          {detail && <p className="text-xs text-stone-400 mt-1">{detail}</p>}
+      <div className="flex items-end justify-between gap-6">
+        <div className="min-w-0 space-y-1">
+          <p className="eyebrow">Step {index + 1} of {STEP_ORDER.length}</p>
+          <p key={label} className="text-2xl font-extrabold tracking-tight text-stone-950 truncate animate-rise">{label}</p>
+          {detail && <p className="num text-[13px] font-semibold text-stone-500">{detail}</p>}
         </div>
         <div className="text-right flex-shrink-0">
           <p
-            className="text-2xl font-semibold text-stone-900 tabular-nums leading-none"
+            className="slate text-6xl sm:text-7xl text-stone-950"
             data-testid="step-countdown"
-            aria-label={`About ${formatRough(countdown ?? estimate)} left in this step`}
+            aria-label={`About ${formatRough(left)} left in this step`}
           >
-            {(countdown ?? estimate) <= 0 ? '0:00' : `≈ ${formatClock(countdown ?? estimate)}`}
+            <Clock value={left <= 0 ? '0:00' : formatClock(left)} />
           </p>
-          <p className="text-[11px] text-stone-400 mt-1">left in this step</p>
+          <p className="text-xs font-bold text-stone-400 mt-2">left, roughly</p>
         </div>
       </div>
 
       {/* The bar. Indeterminate until a real denominator exists. */}
-      <div className="h-1.5 rounded-full bg-stone-200/70 overflow-hidden">
+      <div className="h-2 rounded-full bg-stone-900/[0.07] overflow-hidden">
         {fraction === null ? (
-          <div className="h-full w-1/3 rounded-full bg-stone-400 animate-indeterminate" />
+          <div className="h-full w-1/3 rounded-full bg-stone-950 animate-indeterminate" />
         ) : (
           <div
-            className="h-full rounded-full bg-stone-900 transition-[width] duration-700 ease-out"
+            className="sheen h-full rounded-full bg-stone-950 transition-[width] duration-700 ease-out"
             style={{ width: `${Math.max(2, fraction * 100)}%` }}
           />
         )}
       </div>
 
       {/* Every step, with its time: taken, counting down, or expected. */}
-      <ol className="space-y-1.5" data-testid="pipeline-steps">
+      <ol className="grid grid-cols-3 gap-4" data-testid="pipeline-steps">
         {STEP_ORDER.map((s, i) => {
           const state = i < index ? 'done' : i === index ? 'active' : 'todo';
           // A step that never ran here (a re-parse opens straight on the
@@ -200,49 +214,43 @@ export function GenerationProgress({
           const skipped = state === 'done' && taken.current[s] === undefined && begun.current[s] === undefined;
           const time =
             state === 'done'
-              ? skipped ? '—' : formatTaken(taken.current[s] ?? ((begun.current[STEP_ORDER[i + 1]!] ?? now) - (begun.current[s] ?? now)) / 1000)
+              ? skipped ? 'Done' : formatTaken(taken.current[s] ?? ((begun.current[STEP_ORDER[i + 1]!] ?? now) - (begun.current[s] ?? now)) / 1000)
               : state === 'active'
-                ? `≈ ${formatClock(countdown ?? estimate)} left`
-                : `≈ ${formatRough(expected[s])}`;
+                ? `${formatClock(left)} left`
+                : `about ${formatRough(expected[s])}`;
           return (
-            <li key={s} className="flex items-center gap-2 text-xs" data-step={s} data-state={state}>
-              {state === 'done' ? (
-                <Check className="h-3 w-3 text-green-600 flex-shrink-0" />
-              ) : state === 'active' ? (
-                <span className="h-1.5 w-1.5 mx-[3px] rounded-full bg-stone-900 animate-pulse flex-shrink-0" />
-              ) : (
-                <span className="h-1.5 w-1.5 mx-[3px] rounded-full bg-stone-300 flex-shrink-0" />
-              )}
-              <span
-                className={
-                  state === 'done' ? 'text-stone-500'
-                    : state === 'active' ? 'text-stone-900 font-medium'
-                    : 'text-stone-400'
-                }
-              >
-                {i + 1}. {STEP_LABEL[s]}
+            <li
+              key={s}
+              className={`flex items-start gap-3 transition-opacity duration-500 ${state === 'todo' ? 'opacity-35' : ''}`}
+              data-step={s}
+              data-state={state}
+            >
+              <span className={`slate text-4xl w-6 flex-shrink-0 ${state === 'done' ? 'text-stone-300' : 'text-stone-950'}`}>
+                {i + 1}
               </span>
-              <span className="flex-1 border-b border-dotted border-stone-200 translate-y-[-3px]" />
-              <span className={`tabular-nums ${state === 'active' ? 'text-stone-900 font-medium' : 'text-stone-400'}`}>
-                {time}
+              <span className="min-w-0 pt-0.5">
+                <span className="flex items-center gap-1.5 text-[13px] font-extrabold tracking-tight text-stone-950 leading-tight">
+                  {STEP_LABEL[s]}
+                  {state === 'done' && <Check className="h-3.5 w-3.5 text-emerald-600 flex-shrink-0 animate-pop" strokeWidth={3.5} />}
+                  {state === 'active' && <Loader2 className="h-3 w-3 animate-spin text-stone-500 flex-shrink-0" />}
+                </span>
+                <span className="num block text-xs font-semibold text-stone-500 mt-0.5">{time}</span>
               </span>
             </li>
           );
         })}
       </ol>
 
-      <div className="flex items-center justify-between gap-4 text-xs text-stone-400 tabular-nums">
-        <span>{formatTaken(totalElapsed)} elapsed</span>
-        <span data-testid="overall-countdown">
-          Shot list ready in ≈ {formatClock(overall)}
+      <div className="flex items-center justify-between gap-4 border-t border-black/[0.06] pt-4 text-xs font-semibold text-stone-500">
+        <span className="num">{formatTaken(totalElapsed)} so far</span>
+        <span className="num text-stone-950" data-testid="overall-countdown">
+          Ready in about {formatClock(overall)}
         </span>
       </div>
 
-      <p className="text-xs text-stone-400">
-        Times marked ≈ are estimates: they start from the size of the script and
-        how long earlier boards took in this browser, then follow the real rate.
-        If this tab closes, what is written so far is kept and reopening the
-        board carries on from there.
+      <p className="text-xs text-stone-500">
+        Times are a best guess and sharpen as we go. If this tab closes, your
+        work is saved and picks up where it stopped.
       </p>
     </div>
   );
@@ -290,8 +298,8 @@ export function StageCountdown({
   const countdown = useCountdown(estimate, `${stage}-${startedAt}`);
 
   return (
-    <span className="tabular-nums text-stone-500" data-testid={`${stage}-countdown`}>
-      {done} of {total} · ≈ {formatClock(countdown ?? estimate)} left
+    <span className="num font-semibold text-stone-500" data-testid={`${stage}-countdown`}>
+      {done} of {total} · about {formatClock(countdown ?? estimate)} left
     </span>
   );
 }

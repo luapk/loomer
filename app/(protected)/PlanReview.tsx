@@ -58,39 +58,39 @@ export function PlanReview({
 
   return (
     <div className="space-y-5" data-testid="plan-review">
-      <div className="glass rounded-2xl p-5 space-y-3">
+      <div className="glass rounded-3xl p-6 sm:p-7 space-y-5 animate-rise">
         <div className="flex items-start justify-between gap-4">
           <div>
-            <p className="text-sm font-medium text-stone-900">Check the bible before the shots are written</p>
-            <p className="text-xs text-stone-500 mt-1 max-w-prose">
-              Every shot quotes these descriptions word for word, and the reference stills are made from them.
-              Fix anything wrong now and it is fixed everywhere.
+            <p className="display text-3xl text-stone-950">Meet your <span className="accent-serif">cast.</span></p>
+            <p className="text-sm text-stone-600 mt-2 max-w-prose">
+              Every shot and every still is built from these descriptions.
+              Fix anything now and it&rsquo;s fixed everywhere.
             </p>
           </div>
           <div className="text-right flex-shrink-0">
-            <p className="text-sm text-stone-900 tabular-nums">{shots.length} shots planned</p>
-            <p className="text-xs text-stone-400">{entities.length} bible entries</p>
+            <p className="slate text-5xl text-stone-950">{shots.length}</p>
+            <p className="text-xs font-bold text-stone-500 mt-1">{shots.length} shots planned</p>
+            <p className="num text-xs font-semibold text-stone-400">{entities.length} in the cast</p>
           </div>
         </div>
         <div className="flex items-center gap-2 flex-wrap">
           <Button
-            size="sm"
             disabled={saving || editing !== null}
             onClick={() => onContinue(dirty ? draft : null)}
             data-testid="plan-continue"
           >
             {saving && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
-            {dirty ? 'Save changes and write the shots' : 'Write the shots'}
+            {dirty ? 'Save and write the shots' : 'Looks good, write the shots'}
           </Button>
-          <Button variant="ghost" size="sm" disabled={saving} onClick={onCancel}>
+          <Button variant="ghost" disabled={saving} onClick={onCancel}>
             Cancel
           </Button>
-          <span className="text-xs text-stone-400">
-            Writing the shots takes ≈ {formatRough(estimate)}.
+          <span className="text-xs font-medium text-stone-500">
+            About {formatRough(estimate)} from here.
           </span>
         </div>
         {editing !== null && (
-          <p className="text-xs text-amber-700">Finish or cancel the entry you are editing first.</p>
+          <p className="text-xs text-amber-700">Save or discard the one you’re editing first.</p>
         )}
       </div>
 
@@ -99,20 +99,20 @@ export function PlanReview({
         if (list.length === 0) return null;
         return (
           <section key={kind} className="space-y-2">
-            <h3 className="text-xs font-medium uppercase tracking-wide text-stone-400">{KIND_LABEL[kind]}</h3>
+            <h3 className="text-xl font-extrabold tracking-tight text-stone-950">{KIND_LABEL[kind]}</h3>
             <div className="grid gap-2 md:grid-cols-2">
               {list.map((entity) => {
                 const isEditing = editing === entity.id;
                 return (
-                  <div key={entity.id} className="rounded-xl border border-stone-200 bg-white/70 p-3 space-y-2" data-entity={entity.id}>
+                  <div key={entity.id} className="rounded-2xl border border-black/[0.07] bg-white p-3 space-y-2" data-entity={entity.id}>
                     <div className="flex items-center justify-between gap-2">
-                      <span className="font-mono text-xs text-stone-700">{entity.id}</span>
+                      <span className="font-mono text-xs font-bold text-stone-950">{entity.id}</span>
                       {isEditing ? (
                         <div className="flex items-center gap-1">
                           <button
                             type="button"
                             aria-label={`Save ${entity.id}`}
-                            className="h-6 w-6 flex items-center justify-center rounded-md text-green-700 hover:bg-green-50"
+                            className="h-6 w-6 flex items-center justify-center rounded-full text-emerald-700 hover:bg-emerald-50"
                             onClick={() => {
                               setDraft((d) => replaceEntityBody(d, entity.id, buffer));
                               setEditing(null);
@@ -123,7 +123,7 @@ export function PlanReview({
                           <button
                             type="button"
                             aria-label={`Discard changes to ${entity.id}`}
-                            className="h-6 w-6 flex items-center justify-center rounded-md text-stone-400 hover:bg-stone-100"
+                            className="h-6 w-6 flex items-center justify-center rounded-full text-stone-500 hover:bg-stone-900/[0.06]"
                             onClick={() => setEditing(null)}
                           >
                             <X className="h-3.5 w-3.5" />
@@ -134,7 +134,7 @@ export function PlanReview({
                           type="button"
                           aria-label={`Edit ${entity.id}`}
                           disabled={editing !== null || saving}
-                          className="h-6 w-6 flex items-center justify-center rounded-md text-stone-400 hover:bg-stone-100 hover:text-stone-700 disabled:opacity-40"
+                          className="h-6 w-6 flex items-center justify-center rounded-full text-stone-500 hover:bg-stone-900/[0.06] hover:text-stone-700 disabled:opacity-40"
                           onClick={() => { setBuffer(entity.body); setEditing(entity.id); }}
                         >
                           <Pencil className="h-3.5 w-3.5" />
@@ -146,11 +146,11 @@ export function PlanReview({
                         value={buffer}
                         onChange={(e) => setBuffer(e.target.value)}
                         rows={Math.min(16, Math.max(5, buffer.split('\n').length + 1))}
-                        className="w-full rounded-lg border border-stone-300 bg-white p-2 text-xs font-mono text-stone-800 leading-relaxed focus:outline-none focus:ring-2 focus:ring-stone-400"
+                        className="w-full rounded-xl border border-stone-300 bg-white p-3 text-[13px] text-stone-900 leading-relaxed focus:outline-none focus:border-stone-950 transition-colors"
                         aria-label={`Description of ${entity.id}`}
                       />
                     ) : (
-                      <p className="text-xs text-stone-600 whitespace-pre-wrap leading-relaxed line-clamp-[10]">
+                      <p className="text-[13px] text-stone-700 whitespace-pre-wrap leading-relaxed line-clamp-[10]">
                         {entity.body}
                       </p>
                     )}
@@ -164,26 +164,26 @@ export function PlanReview({
 
       {shots.length > 0 && (
         <section className="space-y-2">
-          <h3 className="text-xs font-medium uppercase tracking-wide text-stone-400">Shot list</h3>
-          <div className="rounded-xl border border-stone-200 bg-white/70 overflow-x-auto">
-            <table className="w-full text-xs">
-              <thead className="text-stone-400 text-left">
+          <h3 className="text-xl font-extrabold tracking-tight text-stone-950">The plan</h3>
+          <div className="rounded-2xl border border-black/[0.07] bg-white overflow-x-auto">
+            <table className="w-full text-[13px]">
+              <thead className="text-stone-500 text-left">
                 <tr>
-                  <th className="px-3 py-2 font-medium">#</th>
-                  <th className="px-3 py-2 font-medium">Scale</th>
-                  <th className="px-3 py-2 font-medium">Camera</th>
-                  <th className="px-3 py-2 font-medium">Location</th>
-                  <th className="px-3 py-2 font-medium">Function</th>
+                  <th className="px-3 py-2 font-bold">Shot</th>
+                  <th className="px-3 py-2 font-bold">Framing</th>
+                  <th className="px-3 py-2 font-bold">Camera</th>
+                  <th className="px-3 py-2 font-bold">Location</th>
+                  <th className="px-3 py-2 font-bold">What it does</th>
                 </tr>
               </thead>
               <tbody>
                 {shots.map((shot) => (
-                  <tr key={shot.number} className="border-t border-stone-100 text-stone-600">
-                    <td className="px-3 py-1.5 tabular-nums">{String(shot.number).padStart(2, '0')}</td>
-                    <td className="px-3 py-1.5">{shot.scale}</td>
-                    <td className="px-3 py-1.5">{shot.camera}</td>
-                    <td className="px-3 py-1.5 font-mono">{shot.location}</td>
-                    <td className="px-3 py-1.5">{shot.func}</td>
+                  <tr key={shot.number} className="border-t border-black/[0.06] text-stone-700">
+                    <td className="num px-3 py-2 font-extrabold text-stone-950">{String(shot.number).padStart(2, '0')}</td>
+                    <td className="px-3 py-2">{shot.scale}</td>
+                    <td className="px-3 py-2">{shot.camera}</td>
+                    <td className="px-3 py-2 font-mono">{shot.location}</td>
+                    <td className="px-3 py-2">{shot.func}</td>
                   </tr>
                 ))}
               </tbody>

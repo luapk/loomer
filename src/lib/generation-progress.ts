@@ -121,7 +121,7 @@ function labelFor(
 ): string {
   switch (phase) {
     case 'starting':
-      return 'Reading the script';
+      return 'Reading your script';
     case 'bible': {
       const bits = [
         d.characters > 0 ? `${d.characters} character${d.characters === 1 ? '' : 's'}` : '',
@@ -129,17 +129,17 @@ function labelFor(
         d.props > 0 ? `${d.props} prop${d.props === 1 ? '' : 's'}` : '',
       ].filter(Boolean);
       return bits.length > 0
-        ? `Building the continuity bible — ${bits.join(', ')}`
-        : 'Building the continuity bible';
+        ? `Finding your cast: ${bits.join(', ')}`
+        : 'Finding your cast';
     }
     case 'shot-list':
-      return 'Planning the shot list';
+      return 'Planning the shots';
     case 'shots':
       return d.totalShots
         ? `Writing shot ${Math.min(d.shotsWritten, d.totalShots)} of ${d.totalShots}`
         : `Writing shot ${d.shotsWritten}`;
     case 'audit':
-      return 'Checking continuity and followability';
+      return 'Checking it all cuts together';
   }
 }
 

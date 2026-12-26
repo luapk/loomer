@@ -199,12 +199,12 @@ export function staleReasons(
 /** One plain sentence per reason, for a tooltip. */
 export function describeStaleReason(reason: StaleReason, nameOf: (entityId: string) => string): string {
   switch (reason.kind) {
-    case 'prompt': return 'The frame description, camera grammar or story state changed.';
-    case 'style': return 'The visual style changed.';
+    case 'prompt': return 'The shot itself changed.';
+    case 'style': return 'The look changed.';
     case 'aspect': return 'The frame shape changed.';
-    case 'master': return 'The scene’s wide shot was re-rendered after this frame used it as a layout guide.';
-    case 'ref_changed': return `${nameOf(reason.entityId)} has a different reference image.`;
-    case 'ref_added': return `${nameOf(reason.entityId)} now has a reference image.`;
-    case 'ref_removed': return `${nameOf(reason.entityId)} no longer has a reference image.`;
+    case 'master': return 'The scene’s wide shot was redone after this frame matched it.';
+    case 'ref_changed': return `${nameOf(reason.entityId)} has a new still.`;
+    case 'ref_added': return `${nameOf(reason.entityId)} now has a still.`;
+    case 'ref_removed': return `${nameOf(reason.entityId)} no longer has a still.`;
   }
 }

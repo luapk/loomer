@@ -13,7 +13,7 @@ export default async function StylesPage() {
   return (
     <div className="max-w-3xl mx-auto px-6 py-12 space-y-8">
       <div>
-        <h1 className="text-3xl font-semibold text-stone-900 tracking-tight">Styles</h1>
+        <h1 className="display text-4xl sm:text-5xl text-stone-950 animate-rise">Styles</h1>
         <p className="mt-1 text-stone-500 text-sm">
           Save a look from up to {MAX_STYLE_IMAGES} reference frames, then pick it when
           generating a board. Every reference still and key frame is rendered to match.
@@ -30,7 +30,7 @@ export default async function StylesPage() {
       </div>
 
       <div className="pt-2">
-        <Link href="/list" className="text-xs text-stone-400 hover:text-stone-700 transition-colors">
+        <Link href="/list" className="text-xs font-medium text-stone-500 hover:text-stone-700 transition-colors">
           ← Back to projects
         </Link>
       </div>

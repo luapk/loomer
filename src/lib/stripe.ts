@@ -18,7 +18,7 @@ import Stripe from 'stripe';
 
 /** Credit packs. `id` is stored on the user for auto-reload, so don't rename. */
 export const PACKS = [
-  { id: 'small', credits: 150, pence: 1000, label: '£10', note: 'about three storyboards' },
+  { id: 'small', credits: 150, pence: 1000, label: '£10', note: 'about three boards' },
   { id: 'medium', credits: 400, pence: 2500, label: '£25', note: '7% bonus credits' },
   { id: 'large', credits: 850, pence: 5000, label: '£50', note: '13% bonus credits' },
 ] as const;

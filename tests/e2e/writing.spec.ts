@@ -58,8 +58,8 @@ test.describe('two-pass writing', () => {
     // All three steps are listed from the start, each with a time.
     const steps = page.getByTestId('pipeline-steps');
     await expect(steps.locator('li')).toHaveCount(3);
-    await expect(page.getByTestId('step-countdown')).toContainText(/≈ \d+:\d\d|0:00/);
-    await expect(page.getByTestId('overall-countdown')).toContainText('Shot list ready in');
+    await expect(page.getByTestId('step-countdown')).toContainText(/\d+:\d\d/);
+    await expect(page.getByTestId('overall-countdown')).toContainText('Ready in about');
 
     await expect(page.getByTestId('board-loaded')).toBeVisible({ timeout: 60_000 });
 

@@ -104,7 +104,7 @@ test.describe('frame editor', () => {
       data: { inputs: await currentInputs(page, id, 2) },
     });
     await page.goto(`/storyboard/${id}`);
-    await expect(page.getByText('Out of date', { exact: true })).toHaveCount(0);
+    await expect(page.getByTestId('stale-badge')).toHaveCount(0);
 
     const res = await page.request.post(`/api/storyboard/${id}/frame-edit`, {
       data: { shotNumber: 2, cast: { characters: ['CHAR-MAN', 'CHAR-HEADBAND'], props: [] } },
@@ -121,7 +121,7 @@ test.describe('frame editor', () => {
 
     // …and the board says it no longer matches.
     await page.reload();
-    await expect(page.getByText('Out of date', { exact: true })).toHaveCount(1);
+    await expect(page.getByTestId('stale-badge')).toHaveCount(1);
     await page.getByTestId('edit-frame-2').click({ force: true });
     await expect(page.getByTestId('cast-CHAR-HEADBAND')).toHaveAttribute('data-on', 'true');
     await expect(page.getByTestId('cast-PROP-BRUSH')).toHaveAttribute('data-on', 'false');
@@ -160,9 +160,9 @@ test.describe('frame editor', () => {
     await page.keyboard.press('Escape');
     await expect(page.getByTestId('card-cut-note').first()).toContainText('jump cut');
     // The picture already shows the kept framing, so it is not out of date.
-    await expect(page.getByText('Out of date', { exact: true })).toHaveCount(0);
+    await expect(page.getByTestId('stale-badge')).toHaveCount(0);
     await page.reload();
-    await expect(page.getByText('Out of date', { exact: true })).toHaveCount(0);
+    await expect(page.getByTestId('stale-badge')).toHaveCount(0);
     await expect(page.getByTestId('card-cut-note')).toHaveCount(2);
   });
 

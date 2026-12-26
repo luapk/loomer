@@ -81,7 +81,7 @@ export function VoiceOverPanel({
       if (res.status === 402) {
         onCreditError(data.error ?? 'Not enough credits.');
       } else if (!res.ok) {
-        setError(data.error ?? 'Voice-over failed.');
+        setError(data.error ?? 'Couldn’t record that. Try again.');
       } else {
         const parts: string[] = [];
         if (data.rendered) parts.push(`${data.rendered} line${data.rendered === 1 ? '' : 's'} cut`);
@@ -94,7 +94,7 @@ export function VoiceOverPanel({
         await refresh();
       }
     } catch {
-      setError('Network error.');
+      setError('Lost the connection. Try again.');
     }
     setBusy(false);
   }
@@ -128,7 +128,7 @@ export function VoiceOverPanel({
     return (
       <div className="rounded-xl border border-stone-200 bg-stone-50 p-4">
         <p className="text-xs text-stone-500">
-          No spoken lines in this storyboard — nothing to voice.
+          No spoken lines on this board, so there’s nothing to voice.
         </p>
       </div>
     );
@@ -138,10 +138,10 @@ export function VoiceOverPanel({
     <div className="space-y-3">
       <div className="flex items-center justify-between">
         <div>
-          <p className="text-xs font-medium text-stone-600">Voice-over</p>
-          <p className="text-xs text-stone-400 mt-0.5">
+          <p className="text-sm font-extrabold tracking-tight text-stone-950">Voice-over</p>
+          <p className="text-xs font-medium text-stone-500 mt-0.5">
             {lineCount} spoken line{lineCount === 1 ? '' : 's'}
-            {done > 0 && ` · ${done} cut`}
+            {done > 0 && ` · ${done} recorded`}
             {stale > 0 && ` · ${stale} in another voice`}
           </p>
         </div>
@@ -150,7 +150,7 @@ export function VoiceOverPanel({
             type="button"
             onClick={() => { void clearAll(); }}
             disabled={busy}
-            className="text-xs text-stone-400 hover:text-red-600 transition-colors disabled:opacity-50 flex items-center gap-1"
+            className="text-xs font-medium text-stone-500 hover:text-red-600 transition-colors disabled:opacity-50 flex items-center gap-1"
           >
             <Trash2 className="h-3 w-3" />
             Clear
@@ -159,11 +159,10 @@ export function VoiceOverPanel({
       </div>
 
       {!configured && (
-        <div className="rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 flex items-start gap-2">
+        <div className="rounded-2xl bg-amber-100/80 px-3 py-2 flex items-start gap-2">
           <AlertTriangle className="h-3.5 w-3.5 text-amber-600 flex-shrink-0 mt-0.5" />
           <p className="text-xs text-amber-900">
-            Voice-over needs <code className="text-[11px]">ELEVENLABS_API_KEY</code> set in the
-            deployment. The picker works, but nothing will render until it is.
+            Voice-over isn&rsquo;t switched on for this account yet. You can pick a voice, but nothing will play.
           </p>
         </div>
       )}
@@ -191,7 +190,7 @@ export function VoiceOverPanel({
           className="rounded-lg bg-stone-900 px-4 py-2 text-xs text-white hover:bg-stone-700 transition-colors disabled:opacity-50 flex items-center gap-2"
         >
           {busy ? <Loader2 className="h-3 w-3 animate-spin" /> : <Mic className="h-3 w-3" />}
-          {done > 0 ? 'Update voice-over' : 'Cut voice-over'}
+          {done > 0 ? 'Update voice-over' : 'Record voice-over'}
         </button>
         {done > 0 && (
           <button
@@ -199,7 +198,7 @@ export function VoiceOverPanel({
             onClick={() => { void generate(true); }}
             disabled={busy}
             className="text-xs text-stone-500 hover:text-stone-900 transition-colors disabled:opacity-50 flex items-center gap-1"
-            title="Re-cut every line, even unchanged ones"
+            title="Record every line again"
           >
             <RotateCcw className="h-3 w-3" />
             Re-cut all
@@ -212,7 +211,7 @@ export function VoiceOverPanel({
 
       {/* Audition list */}
       {voiceOvers.length > 0 && (
-        <div className="glass rounded-xl divide-y divide-stone-100 max-h-64 overflow-y-auto">
+        <div className="glass rounded-xl divide-y divide-black/[0.06] max-h-64 overflow-y-auto">
           {voiceOvers.map((vo) => (
             <div key={vo.shot_number} className="flex items-center gap-3 px-3 py-2">
               <button
@@ -225,7 +224,7 @@ export function VoiceOverPanel({
                   ? <Pause className="h-3 w-3" />
                   : <Play className="h-3 w-3 ml-0.5" />}
               </button>
-              <span className="text-xs text-stone-400 tabular-nums flex-shrink-0">
+              <span className="text-xs font-medium text-stone-500 tabular-nums flex-shrink-0">
                 {String(vo.shot_number).padStart(2, '0')}
               </span>
               <p className="text-xs text-stone-600 truncate flex-1" title={vo.text}>{vo.text}</p>

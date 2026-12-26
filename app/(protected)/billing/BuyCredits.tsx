@@ -28,9 +28,9 @@ export function BuyCredits({ packs, configured }: { packs: Pack[]; configured: b
     // which can land a moment later.
     const params = new URLSearchParams(window.location.search);
     if (params.get('purchase') === 'success') {
-      setNotice('Payment received — your credits will appear within a few seconds.');
+      setNotice('Payment received. Your credits land in a few seconds.');
     } else if (params.get('purchase') === 'cancelled') {
-      setNotice('Checkout cancelled — nothing was charged.');
+      setNotice('Checkout cancelled. Nothing was charged.');
     }
     if (params.has('purchase')) {
       window.history.replaceState(null, '', '/billing');
@@ -58,13 +58,13 @@ export function BuyCredits({ packs, configured }: { packs: Pack[]; configured: b
       });
       const data = await res.json().catch(() => ({})) as { url?: string; error?: string };
       if (!res.ok || !data.url) {
-        setError(data.error ?? 'Could not start checkout.');
+        setError(data.error ?? 'Couldn’t open checkout. Try again.');
         setBusy(null);
         return;
       }
       window.location.href = data.url;
     } catch {
-      setError('Network error.');
+      setError('Lost the connection. Try again.');
       setBusy(null);
     }
   }
@@ -83,10 +83,10 @@ export function BuyCredits({ packs, configured }: { packs: Pack[]; configured: b
         setAutoFailed(false);
       } else {
         const data = await res.json().catch(() => ({})) as { error?: string };
-        setError(data.error ?? 'Could not save auto top-up.');
+        setError(data.error ?? 'Couldn’t save that. Try again.');
       }
     } catch {
-      setError('Network error.');
+      setError('Lost the connection. Try again.');
     }
     setSavingAuto(false);
   }
@@ -96,16 +96,15 @@ export function BuyCredits({ packs, configured }: { packs: Pack[]; configured: b
       {notice && (
         <div className="rounded-xl border border-stone-200 bg-stone-50 px-4 py-3 flex items-start gap-2">
           <Check className="h-4 w-4 text-green-600 flex-shrink-0 mt-0.5" />
-          <p className="text-sm text-stone-700">{notice}</p>
+          <p className="text-sm font-semibold text-stone-800">{notice}</p>
         </div>
       )}
 
       {!configured && (
-        <div className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 flex items-start gap-2">
+        <div className="rounded-2xl bg-amber-100/80 px-4 py-3 flex items-start gap-2">
           <AlertTriangle className="h-4 w-4 text-amber-600 flex-shrink-0 mt-0.5" />
           <p className="text-sm text-amber-900">
-            Card payment isn&rsquo;t configured on this deployment yet. Ask Paul to add credits
-            manually in the meantime.
+            Card payments aren&rsquo;t switched on yet. Ask Paul for credits in the meantime.
           </p>
         </div>
       )}
@@ -126,7 +125,7 @@ export function BuyCredits({ packs, configured }: { packs: Pack[]; configured: b
               {busy === pack.id && <Loader2 className="h-4 w-4 animate-spin" />}
             </p>
             <p className="text-sm text-stone-600 mt-0.5 tabular-nums">{pack.credits} credits</p>
-            <p className="text-xs text-stone-400 mt-1">{pack.note}</p>
+            <p className="text-xs font-medium text-stone-500 mt-1">{pack.note}</p>
           </button>
         ))}
       </div>
@@ -149,11 +148,11 @@ export function BuyCredits({ packs, configured }: { packs: Pack[]; configured: b
       <div className="rounded-xl border border-stone-200 p-4 space-y-2">
         <div className="flex items-center justify-between gap-3">
           <div>
-            <p className="text-sm font-medium text-stone-900">Automatic top-up</p>
+            <p className="text-sm font-bold text-stone-950">Automatic top-up</p>
             <p className="text-xs text-stone-500 mt-0.5">
               {autoPack
                 ? `Buys the ${packs.find((p) => p.id === autoPack)?.label ?? autoPack} pack whenever your balance drops below ${threshold} credits.`
-                : 'Off — generation stops when you run out.'}
+                : 'Off. Rendering pauses when you run out.'}
             </p>
           </div>
           {savingAuto && <Loader2 className="h-4 w-4 animate-spin text-stone-400 flex-shrink-0" />}
@@ -196,9 +195,9 @@ export function BuyCredits({ packs, configured }: { packs: Pack[]; configured: b
           )}
         </div>
 
-        <p className="text-xs text-stone-400">
-          Requires a saved card — tick the box above when you buy, and it charges in the
-          background without interrupting a render.
+        <p className="text-xs font-medium text-stone-500">
+          Needs a saved card. Tick the box above when you buy, and top-ups happen
+          quietly without stopping a render.
         </p>
       </div>
     </div>

@@ -20,12 +20,12 @@ function toTitleCase(str: string): string {
 
 const STATUS_LABELS: Record<string, { label: string; variant: 'default' | 'outline' | 'success' | 'warning' | 'error' }> = {
   DRAFT: { label: 'Draft', variant: 'outline' },
-  PARSED: { label: 'Parsed', variant: 'success' },
-  REFS_PENDING: { label: 'Refs pending', variant: 'warning' },
-  REFS_APPROVED: { label: 'Refs approved', variant: 'warning' },
-  SHOTS_GENERATING: { label: 'Generating shots', variant: 'warning' },
-  COMPLETE: { label: 'Complete', variant: 'success' },
-  FAILED: { label: 'Failed', variant: 'error' },
+  PARSED: { label: 'Shot list ready', variant: 'default' },
+  REFS_PENDING: { label: 'Casting', variant: 'warning' },
+  REFS_APPROVED: { label: 'Cast approved', variant: 'warning' },
+  SHOTS_GENERATING: { label: 'Rendering', variant: 'warning' },
+  COMPLETE: { label: 'Done', variant: 'success' },
+  FAILED: { label: 'Needs a retry', variant: 'error' },
 };
 
 export default async function ListPage() {
@@ -72,41 +72,42 @@ export default async function ListPage() {
     <div className="max-w-3xl mx-auto px-6 py-12 space-y-8">
       <div className="flex items-center justify-between">
         <div>
-          <h1 className="text-3xl font-semibold text-stone-900 tracking-tight">Projects</h1>
-          <p className="mt-1 text-stone-500 text-sm">{storyboards.length} total</p>
+          <h1 className="display text-4xl sm:text-5xl text-stone-950 animate-rise">Projects</h1>
+          <p className="mt-2 text-stone-500 text-sm font-semibold"><span className="num">{storyboards.length}</span> {storyboards.length === 1 ? 'board' : 'boards'}</p>
         </div>
         <div className="flex items-center gap-4">
           <Button asChild>
             <Link href="/">
               <Plus className="h-4 w-4" />
-              New
+              New board
             </Link>
           </Button>
         </div>
       </div>
 
       {storyboards.length === 0 ? (
-        <div className="glass rounded-2xl p-12 text-center">
+        <div className="glass rounded-3xl p-12 text-center">
           <FilmIcon className="h-8 w-8 text-stone-300 mx-auto mb-3" />
-          <p className="text-stone-500 text-sm">No storyboards yet.</p>
+          <p className="text-lg font-extrabold tracking-tight text-stone-950">No boards yet</p>
+          <p className="text-sm text-stone-500 mt-1">Paste a script and you&rsquo;ll have one in minutes.</p>
           <Button asChild className="mt-4" variant="secondary">
-            <Link href="/">Create your first storyboard</Link>
+            <Link href="/">Start your first board</Link>
           </Button>
         </div>
       ) : (
-        <div className="space-y-3">
+        <div className="space-y-3 stagger">
           {storyboards.map((sb) => {
             const statusInfo = STATUS_LABELS[sb.status] ?? { label: sb.status, variant: 'default' as const };
             const shotCount = sb.shot_count;
 
             return (
-              <div key={sb.id} className="group glass rounded-2xl p-5 flex items-center justify-between gap-4 hover:bg-white/70 transition-colors">
+              <div key={sb.id} className="group glass lift rounded-3xl p-5 flex items-center justify-between gap-4">
                 <div className="min-w-0 flex-1">
                   <div className="flex items-center gap-1 min-w-0">
-                    <h3 className="font-medium text-stone-900 truncate">{toTitleCase(sb.title)}</h3>
+                    <h3 className="text-lg font-extrabold tracking-tight text-stone-950 truncate">{toTitleCase(sb.title)}</h3>
                     <StoryboardRenameButton id={sb.id} title={sb.title} />
                   </div>
-                  <p className="text-xs text-stone-400 font-mono mt-0.5">
+                  <p className="num text-[13px] font-semibold text-stone-500 mt-0.5">
                     {sb.created_at.toLocaleDateString('en-GB', {
                       day: 'numeric',
                       month: 'short',
@@ -117,7 +118,7 @@ export default async function ListPage() {
                 </div>
                 <div className="flex items-center gap-2 flex-shrink-0">
                   <Badge variant={statusInfo.variant}>{statusInfo.label}</Badge>
-                  <Button asChild size="sm" variant="secondary" className="h-7 px-2 text-xs gap-1">
+                  <Button asChild size="sm" variant="secondary">
                     <Link href={`/storyboard/${sb.id}`}>
                       <ExternalLink className="h-3 w-3" />
                       Open

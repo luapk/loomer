@@ -1,5 +1,6 @@
 'use client';
 
+import { scaleName } from '@/src/lib/scale-names';
 import { useEffect, useMemo, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { SlidersHorizontal, Loader2, X, Check, AlertTriangle, ChevronDown, ImageOff, Pin } from 'lucide-react';
@@ -146,7 +147,7 @@ export function FrameEditor({
     });
     if (!res.ok) {
       const data = (await res.json().catch(() => ({}))) as { error?: string };
-      setError(data.error ?? 'That change could not be saved.');
+      setError(data.error ?? 'Couldn’t save that. Try again.');
       return null;
     }
     const change = (await res.json()) as BoardChange;
@@ -176,13 +177,13 @@ export function FrameEditor({
       });
       if (!res.ok) {
         const data = (await res.json().catch(() => ({}))) as { error?: string };
-        setError(data.error ?? 'The frame could not be rendered.');
+        setError(data.error ?? 'Couldn’t render that frame. Try again.');
         return;
       }
       onRendered((await res.json()) as RegenResult);
       setOpen(false);
     } catch {
-      setError('Network error — please try again.');
+      setError('Lost the connection. Try again.');
     } finally {
       setBusy(null);
     }
@@ -195,7 +196,7 @@ export function FrameEditor({
       const change = await saveBoard({ keep: unkept.map((v) => v.id) });
       if (change) setKept(change.changes);
     } catch {
-      setError('Network error — please try again.');
+      setError('Lost the connection. Try again.');
     } finally {
       setBusy(null);
     }
@@ -214,7 +215,7 @@ export function FrameEditor({
 
   const panel = open && (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-stone-900/40 p-4"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-sm p-4 animate-fade"
       onMouseDown={(e) => { if (e.target === e.currentTarget && !busy) setOpen(false); }}
       data-testid="frame-editor"
     >
@@ -222,23 +223,24 @@ export function FrameEditor({
         role="dialog"
         aria-modal="true"
         aria-label={`Edit shot ${pad(n)}`}
-        className="w-full max-w-5xl max-h-[92vh] rounded-2xl bg-white shadow-2xl flex flex-col overflow-hidden"
+        className="w-full max-w-5xl max-h-[92vh] rounded-3xl bg-white shadow-2xl flex flex-col overflow-hidden animate-pop"
       >
-        <div className="flex items-center justify-between gap-4 px-5 py-3 border-b border-stone-100 flex-shrink-0">
-          <div className="min-w-0">
-            <p className="text-sm font-semibold text-stone-900 truncate">
-              Shot {shot.shot_label ?? pad(n)} — {shot.descriptor}
-            </p>
-            <p className="text-xs text-stone-400">
-              {shot.grammar.scale} · {shot.grammar.angle} · {shortName(location?.name ?? shot.continuity.location_id)}
-            </p>
+        <div className="flex items-center justify-between gap-4 px-6 py-4 border-b border-black/[0.06] flex-shrink-0">
+          <div className="min-w-0 flex items-center gap-4">
+            <span className="slate text-5xl text-stone-950 flex-shrink-0" aria-hidden>{shot.shot_label ?? pad(n)}</span>
+            <div className="min-w-0">
+              <p className="text-lg font-extrabold tracking-tight text-stone-950 truncate">{shot.descriptor}</p>
+              <p className="text-xs font-bold text-stone-500">
+                {scaleName(shot.grammar.scale)} · {shot.grammar.angle} · {shortName(location?.name ?? shot.continuity.location_id)}
+              </p>
+            </div>
           </div>
           <button
             type="button"
             aria-label="Close"
             disabled={busy !== null}
             onClick={() => setOpen(false)}
-            className="h-8 w-8 flex items-center justify-center rounded-full text-stone-400 hover:bg-stone-100 hover:text-stone-700 disabled:opacity-40"
+            className="h-9 w-9 flex items-center justify-center rounded-full text-stone-500 hover:bg-stone-900/[0.06] hover:text-stone-950 transition-colors disabled:opacity-40"
           >
             <X className="h-4 w-4" />
           </button>
@@ -246,76 +248,76 @@ export function FrameEditor({
 
         <div className="grid md:grid-cols-[minmax(0,1.05fr)_minmax(0,1fr)] flex-1 min-h-0">
           {/* ── The frame, and the cuts either side of it ── */}
-          <div className="p-5 space-y-4 overflow-y-auto bg-stone-50/60 border-r border-stone-100">
-            <div className="relative rounded-xl overflow-hidden bg-stone-200" style={{ aspectRatio: frameAspect }}>
+          <div className="p-6 space-y-5 overflow-y-auto bg-[var(--paper-warm)] border-r border-black/[0.06]">
+            <div className="relative rounded-2xl overflow-hidden bg-stone-200" style={{ aspectRatio: frameAspect }}>
               {frame?.url ? (
                 // eslint-disable-next-line @next/next/no-img-element
-                <img src={frame.url} alt={`Shot ${pad(n)} as rendered`} className="h-full w-full object-cover" />
+                <img key={frame.url} src={frame.url} alt={`Shot ${pad(n)} as rendered`} className="h-full w-full object-cover animate-develop" />
               ) : (
-                <div className="h-full w-full flex items-center justify-center text-xs text-stone-400">Not rendered yet</div>
+                <div className="h-full w-full flex items-center justify-center text-sm font-bold text-stone-400">Not rendered yet</div>
               )}
               {busy === 'render' && (
-                <div className="absolute inset-0 bg-white/70 flex items-center justify-center gap-2 text-sm text-stone-700">
-                  <Loader2 className="h-4 w-4 animate-spin" /> Rendering…
+                <div className="absolute inset-0 bg-white/75 backdrop-blur-sm flex items-center justify-center gap-2 text-sm font-bold text-stone-950 animate-fade">
+                  <Loader2 className="h-4 w-4 animate-spin" /> Rendering
                 </div>
               )}
             </div>
 
             {/* A variation that only exists in the picture */}
             {unkept.length > 0 && kept === null && (
-              <div className="rounded-xl border border-amber-200 bg-amber-50/70 p-3 space-y-2" data-testid="unkept-note">
-                <p className="text-xs text-amber-900">
-                  <strong>This picture was rendered with {unkept.map((v) => v.label).join(' + ')}</strong>, as a one-off.
-                  The shot list still records {shot.grammar.scale}, {shot.grammar.angle}, and the next plain re-render will go back to that.
+              <div className="rounded-2xl bg-amber-100/80 p-4 space-y-3 animate-rise" data-testid="unkept-note">
+                <p className="text-[13px] font-medium text-amber-950">
+                  <strong>This render used {unkept.map((v) => v.label).join(' + ')}</strong> as a one-off.
+                  The shot is still {scaleName(shot.grammar.scale)}, {shot.grammar.angle}, so the next plain re-render goes back to that.
                 </p>
                 <Button size="sm" variant="secondary" disabled={busy !== null} onClick={() => { void keep(); }} data-testid="keep-variation">
                   {busy === 'keep' ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Pin className="h-3.5 w-3.5" />}
-                  Keep it — make this the shot
+                  Keep it as the shot
                 </Button>
               </div>
             )}
             {kept !== null && (
-              <div className="rounded-xl border border-green-200 bg-green-50/70 p-3 text-xs text-green-900" data-testid="kept-note">
-                <p className="font-medium flex items-center gap-1.5"><Check className="h-3.5 w-3.5" /> Saved to the board.</p>
-                {kept.length > 0 && <p className="mt-1">{kept.join(' · ')}</p>}
+              <div className="rounded-2xl bg-emerald-100/80 p-4 text-[13px] text-emerald-950 animate-pop" data-testid="kept-note">
+                <p className="font-bold flex items-center gap-1.5"><Check className="h-3.5 w-3.5" strokeWidth={3.5} /> Saved to the board.</p>
+                {kept.length > 0 && <p className="mt-1 font-medium">{kept.join(' · ')}</p>}
               </div>
             )}
 
             {/* The cut strip */}
             <div>
-              <p className="text-[11px] font-medium uppercase tracking-wide text-stone-400 mb-1.5">The cut</p>
-              <div className="grid grid-cols-3 gap-2">
+              <p className="eyebrow mb-2">The cut</p>
+              <div className="grid grid-cols-3 gap-2.5">
                 {neighbours.map((s, i) => (
-                  <div key={i} className={i === 1 ? 'ring-2 ring-stone-900 rounded-lg' : ''}>
+                  <div key={i} className={i === 1 ? 'rounded-xl shadow-[0_0_0_3px_#0b0b0c]' : 'opacity-80'}>
                     {s ? (
-                      <div className="rounded-lg overflow-hidden bg-stone-200">
+                      <div className="rounded-xl overflow-hidden bg-stone-200">
                         <div style={{ aspectRatio: frameAspect }}>
                           {frames[String(s.shot_number)]?.url ? (
                             // eslint-disable-next-line @next/next/no-img-element
                             <img src={frames[String(s.shot_number)]!.url!} alt={`Shot ${pad(s.shot_number)}`} className="h-full w-full object-cover" />
                           ) : (
-                            <div className="h-full w-full flex items-center justify-center text-[10px] text-stone-400">No frame</div>
+                            <div className="h-full w-full flex items-center justify-center text-[11px] font-bold text-stone-400">No frame yet</div>
                           )}
                         </div>
-                        <p className="px-1.5 py-1 text-[10px] text-stone-600 bg-white truncate tabular-nums">
-                          {pad(s.shot_number)} · {s.grammar.scale} · {s.grammar.angle}
+                        <p className="num px-2 py-1.5 text-[11px] font-bold text-stone-700 bg-white truncate">
+                          {pad(s.shot_number)} · {scaleName(s.grammar.scale)}
                         </p>
                       </div>
                     ) : (
-                      <div className="rounded-lg border border-dashed border-stone-200 flex items-center justify-center text-[10px] text-stone-300" style={{ aspectRatio: frameAspect }}>
-                        {i === 0 ? 'Start of board' : 'End of board'}
+                      <div className="rounded-xl border border-dashed border-stone-300 flex items-center justify-center text-[11px] font-bold text-stone-400" style={{ aspectRatio: frameAspect }}>
+                        {i === 0 ? 'Start' : 'End'}
                       </div>
                     )}
                   </div>
                 ))}
               </div>
               {preview.changes.length > 0 && (
-                <p className="mt-2 text-xs text-stone-500">
-                  If you keep this render, the shot list becomes: {preview.changes.join(' · ')}
+                <p className="mt-3 text-[13px] font-medium text-stone-600">
+                  Keep this and the shot becomes: <strong className="text-stone-950">{preview.changes.join(' · ')}</strong>
                 </p>
               )}
               {preview.notes.map((note, i) => (
-                <p key={i} className="mt-2 text-xs text-amber-800 flex gap-1.5" data-testid="cut-note">
+                <p key={i} className="mt-2 text-[13px] font-semibold text-amber-800 flex gap-1.5" data-testid="cut-note">
                   <AlertTriangle className="h-3.5 w-3.5 flex-shrink-0 mt-px" />
                   {note.text}
                 </p>
@@ -324,13 +326,11 @@ export function FrameEditor({
           </div>
 
           {/* ── What to change ── */}
-          <div className="p-5 space-y-5 overflow-y-auto">
+          <div className="p-6 space-y-6 overflow-y-auto">
             <section>
-              <h3 className="text-xs font-semibold text-stone-900">In this frame</h3>
-              <p className="text-xs text-stone-400 mb-2.5">
-                Each picture is the reference the model is given. Click to add or take out.
-              </p>
-              <div className="flex flex-wrap items-start gap-2.5">
+              <h3 className="text-base font-extrabold tracking-tight text-stone-950">Who&rsquo;s in the frame</h3>
+              <p className="text-[13px] text-stone-500 mb-3">Tap to add or remove.</p>
+              <div className="flex flex-wrap items-start gap-3">
                 {location && (
                   <Tile name={shortName(location.name)} url={refUrl(location.id)} on fixed caption="Location" />
                 )}
@@ -356,8 +356,8 @@ export function FrameEditor({
                 ))}
               </div>
               {castChanged && (
-                <p className="mt-2 text-xs text-stone-500">
-                  This changes the shot itself, so it holds for every later render of this frame.
+                <p className="mt-3 text-[13px] font-semibold text-stone-700 animate-rise">
+                  This sticks. Every later render of this frame keeps it.
                 </p>
               )}
             </section>
@@ -366,13 +366,13 @@ export function FrameEditor({
               <section key={group.id}>
                 {i === 0 && (
                   <>
-                    <h3 className="text-xs font-semibold text-stone-900">Camera and look</h3>
-                    <p className="text-xs text-stone-400 mb-2.5">
-                      Up to {MAX_VARIATIONS}. These shape one render; if you like the result you can keep it.
+                    <h3 className="text-base font-extrabold tracking-tight text-stone-950">Camera and look</h3>
+                    <p className="text-[13px] text-stone-500 mb-4">
+                      Pick up to {MAX_VARIATIONS}. They shape this render only. Like the result? You can keep it.
                     </p>
                   </>
                 )}
-                <p className="text-[11px] font-medium text-stone-500 mb-1.5">{group.label}</p>
+                <p className="eyebrow mb-2">{group.label}</p>
                 <div className="flex flex-wrap gap-1.5">
                   {group.variations.map((v) => {
                     const active = selected.includes(v.id);
@@ -385,12 +385,12 @@ export function FrameEditor({
                         disabled={blocked}
                         title={v.prompt}
                         onClick={() => toggleVariation(v.id)}
-                        className={`px-2.5 py-1 rounded-full text-xs border transition-colors ${
+                        className={`px-3.5 h-8 rounded-full text-[13px] font-semibold border transition-[background-color,border-color,color,transform] duration-200 ease-out active:scale-95 ${
                           active
-                            ? 'bg-stone-900 text-white border-stone-900'
+                            ? 'bg-stone-950 text-white border-stone-950'
                             : blocked
-                              ? 'bg-stone-50 text-stone-300 border-stone-200 cursor-not-allowed'
-                              : 'bg-white text-stone-700 border-stone-200 hover:border-stone-400'
+                              ? 'bg-white text-stone-300 border-stone-100 cursor-not-allowed'
+                              : 'bg-white text-stone-800 border-stone-200 hover:border-stone-950'
                         }`}
                       >
                         {v.label}
@@ -406,11 +406,11 @@ export function FrameEditor({
                 type="button"
                 onClick={() => setPromptOpen((v) => !v)}
                 aria-expanded={promptOpen}
-                className="flex items-center gap-1.5 text-xs font-semibold text-stone-900"
+                className="flex items-center gap-1.5 text-base font-extrabold tracking-tight text-stone-950"
               >
-                <ChevronDown className={`h-3.5 w-3.5 transition-transform ${promptOpen ? '' : '-rotate-90'}`} />
-                Prompt text
-                {promptChanged && <span className="font-normal text-amber-700">· edited</span>}
+                <ChevronDown className={`h-4 w-4 transition-transform duration-200 ${promptOpen ? '' : '-rotate-90'}`} />
+                The description
+                {promptChanged && <span className="text-xs font-bold text-amber-700">edited</span>}
               </button>
               {promptOpen && (
                 <textarea
@@ -418,20 +418,20 @@ export function FrameEditor({
                   value={prompt}
                   onChange={(e) => setPrompt(e.target.value)}
                   aria-label="Key frame prompt"
-                  className="mt-2 w-full text-xs rounded-lg border border-stone-200 bg-white px-2.5 py-2 resize-y focus:outline-none focus:ring-1 focus:ring-stone-400 text-stone-800 leading-relaxed"
+                  className="mt-3 w-full text-[13px] rounded-2xl border border-stone-200 bg-white px-3.5 py-3 resize-y focus:outline-none focus:border-stone-950 transition-colors text-stone-900 leading-relaxed animate-rise"
                 />
               )}
             </section>
           </div>
         </div>
 
-        <div className="flex items-center gap-3 px-5 py-3 border-t border-stone-100 flex-shrink-0">
-          <p className="flex-1 min-w-0 text-xs text-stone-500 truncate">
-            {error ? <span className="text-red-600">{error}</span>
-              : summary.length > 0 ? <>Re-render with: {summary.join(' · ')}</>
-              : 'Nothing changed — re-rendering takes another pass at the same shot.'}
+        <div className="flex items-center gap-4 px-6 py-4 border-t border-black/[0.06] flex-shrink-0">
+          <p className="flex-1 min-w-0 text-[13px] font-semibold text-stone-600 truncate">
+            {error ? <span className="text-red-700">{error}</span>
+              : summary.length > 0 ? <>Next render: <span className="text-stone-950">{summary.join(' · ')}</span></>
+              : 'No changes yet. Re-render for a fresh take.'}
           </p>
-          <Button size="sm" disabled={busy !== null} onClick={() => { void render(true); }} data-testid="frame-render">
+          <Button disabled={busy !== null} onClick={() => { void render(true); }} data-testid="frame-render">
             {busy === 'render' && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
             {castChanged ? 'Save and re-render' : 'Re-render'}
           </Button>
@@ -448,12 +448,12 @@ export function FrameEditor({
         title="Edit this frame"
         onClick={() => setOpen(true)}
         data-testid={`edit-frame-${n}`}
-        className="h-7 w-7 p-0 flex items-center justify-center rounded-full bg-white/80 shadow-sm hover:bg-white transition-colors"
+        className="h-8 w-8 p-0 flex items-center justify-center rounded-full bg-white/90 backdrop-blur shadow-sm hover:bg-white hover:scale-110 active:scale-95 transition-transform duration-200"
       >
         {busy === 'render' ? (
-          <Loader2 className="h-3.5 w-3.5 animate-spin text-stone-600" />
+          <Loader2 className="h-3.5 w-3.5 animate-spin text-stone-900" />
         ) : (
-          <SlidersHorizontal className="h-3.5 w-3.5 text-stone-600" />
+          <SlidersHorizontal className="h-3.5 w-3.5 text-stone-900" />
         )}
       </button>
       {typeof document !== 'undefined' && panel && createPortal(panel, document.body)}
@@ -480,9 +480,9 @@ function Tile({
   const body = (
     <>
       <span
-        className={`relative block h-[68px] w-[68px] rounded-lg overflow-hidden border-2 transition-colors ${
-          on && !noStill ? 'border-stone-900' : 'border-transparent'
-        } ${on || fixed ? '' : 'opacity-45 grayscale'}`}
+        className={`relative block h-[76px] w-[76px] rounded-2xl overflow-hidden transition-[box-shadow,opacity,filter,transform] duration-300 ease-out ${
+          on && !noStill && !fixed ? 'shadow-[0_0_0_3px_#0b0b0c]' : ''
+        } ${on || fixed ? '' : 'opacity-50 grayscale hover:opacity-80 hover:grayscale-0'}`}
       >
         {url ? (
           // eslint-disable-next-line @next/next/no-img-element
@@ -490,17 +490,17 @@ function Tile({
         ) : (
           <span className="h-full w-full bg-stone-100 flex flex-col items-center justify-center gap-0.5 text-stone-400">
             <ImageOff className="h-4 w-4" />
-            <span className="text-[9px] leading-none">No still</span>
+            <span className="text-[10px] font-bold leading-none">No still</span>
           </span>
         )}
         {on && !fixed && !noStill && (
-          <span className="absolute top-1 right-1 h-4 w-4 rounded-full bg-stone-900 text-white flex items-center justify-center">
-            <Check className="h-2.5 w-2.5" />
+          <span className="absolute top-1.5 right-1.5 h-5 w-5 rounded-full bg-stone-950 text-white flex items-center justify-center animate-pop">
+            <Check className="h-3 w-3" strokeWidth={3.5} />
           </span>
         )}
       </span>
-      <span className="mt-1 block w-[68px] truncate text-center text-[11px] text-stone-700">{name}</span>
-      {caption && <span className="block w-[68px] text-center text-[9px] uppercase tracking-wide text-stone-400">{caption}</span>}
+      <span className="mt-1.5 block w-[76px] truncate text-center text-xs font-bold text-stone-900">{name}</span>
+      {caption && <span className="block w-[76px] text-center text-[11px] font-semibold text-stone-400">{caption}</span>}
     </>
   );
 
@@ -510,12 +510,12 @@ function Tile({
       type="button"
       aria-pressed={on}
       aria-label={`${name}: ${noStill ? 'no approved still' : on ? 'in this frame' : 'not in this frame'}`}
-      title={noStill ? `${name} has no approved still yet — approve one in Elements to use it here.` : on ? `Take ${name} out of this frame` : `Add ${name} to this frame`}
+      title={noStill ? `Approve a still for ${name} in Elements to use it here.` : on ? `Take ${name} out of this frame` : `Add ${name} to this frame`}
       disabled={noStill}
       onClick={onToggle}
       data-testid={testId}
       data-on={on && !noStill}
-      className="block rounded-lg focus:outline-none focus-visible:ring-2 focus-visible:ring-stone-400 disabled:cursor-not-allowed"
+      className="block rounded-2xl active:scale-95 transition-transform duration-200 disabled:cursor-not-allowed"
     >
       {body}
     </button>

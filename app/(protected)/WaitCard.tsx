@@ -44,21 +44,16 @@ export function WaitCard({ estimate }: Props) {
   }, [order.length]);
 
   return (
-    <div className="rounded-xl border border-stone-200/70 bg-white/50 px-4 py-3.5 space-y-3">
-      <div className="flex items-center gap-2.5">
-        <div className="h-8 w-8 rounded-full bg-stone-100 flex items-center justify-center flex-shrink-0">
-          <Coffee className="h-4 w-4 text-stone-500" />
-        </div>
-        <div className="min-w-0">
-          <p className="text-xs font-medium text-stone-700">{estimate}</p>
-          <p className="text-xs text-stone-400">Good moment for a coffee — this keeps running if you leave the page open.</p>
-        </div>
+    <div className="rounded-3xl bg-stone-950 text-white px-6 py-5 space-y-4 animate-rise [animation-delay:120ms]">
+      <div className="flex items-center gap-3">
+        <Coffee className="h-5 w-5 flex-shrink-0 text-white/70" strokeWidth={2.2} />
+        <p className="text-sm font-bold">{estimate} <span className="font-medium text-white/60">We&rsquo;ll keep going while you&rsquo;re away.</span></p>
       </div>
 
-      <div className="flex items-start gap-2.5 border-t border-stone-100 pt-3">
-        <Clapperboard className="h-3.5 w-3.5 text-stone-400 flex-shrink-0 mt-0.5" />
+      <div className="flex items-start gap-3 border-t border-white/10 pt-4">
+        <Clapperboard className="h-5 w-5 text-white/70 flex-shrink-0" strokeWidth={2.2} />
         <p
-          className="text-xs text-stone-500 leading-relaxed transition-opacity duration-300 min-h-[2.5rem]"
+          className="accent-serif text-xl leading-snug text-white/90 transition-opacity duration-300 min-h-[3.5rem]"
           style={{ opacity: visible ? 1 : 0 }}
         >
           {order[index]}

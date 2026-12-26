@@ -6,7 +6,7 @@ import { Button } from '@/src/components/ui/button';
 import { Textarea } from '@/src/components/ui/textarea';
 import { Badge } from '@/src/components/ui/badge';
 import {
-  Loader2, ChevronRight, AlertTriangle, CheckCircle2, RefreshCw,
+  Loader2, ChevronRight, AlertTriangle, RefreshCw,
   Camera, Paintbrush, Check, ImageIcon, Upload,
   Film, Download, ScanEye, Pencil, Bell, BellOff, X,
   ChevronLeft, ChevronRight as ChevronRightIcon, Plus, GripVertical, Trash2,
@@ -52,6 +52,7 @@ import type { ReferenceStills } from '@/src/lib/reference-stills';
 import type { ShotKeyFrames } from '@/app/api/storyboard/[id]/generate-shots/route';
 import type { ContinuityIssue, ContinuityCheckResult } from '@/app/api/storyboard/[id]/check-continuity/route';
 import { FrameEditor, type BoardChange } from './FrameEditor';
+import { scaleName } from '@/src/lib/scale-names';
 import { cutNotes, type CutNote } from '@/src/lib/frame-edit';
 import { masterFor, usesSceneMaster } from '@/src/lib/scene-master';
 import { UPLOADED, describeStyleKey, refsOutOfStyle, styleKey, withMadeIn } from '@/src/lib/ref-style';
@@ -330,7 +331,7 @@ export function StoryboardWorkspace({ initialStoryboardId }: { initialStoryboard
             if (s.status === 'generating') {
               normalized[eid] = s.candidates.length > 0
                 ? { ...s, status: 'done' }
-                : { ...s, status: 'error', error: 'Generation was interrupted. Click Redo to retry.' };
+                : { ...s, status: 'error', error: 'This one got interrupted. Hit Redo to try again.' };
             } else {
               normalized[eid] = s;
             }
@@ -345,7 +346,7 @@ export function StoryboardWorkspace({ initialStoryboardId }: { initialStoryboard
           const normalizedFrames: ShotKeyFrames = {};
           for (const [key, frame] of Object.entries(shotFramesData)) {
             normalizedFrames[key] = frame.status === 'generating'
-              ? { ...frame, status: 'error', error: 'Generation was interrupted — use the ↺ button to retry this shot.' }
+              ? { ...frame, status: 'error', error: 'This one got interrupted. Hit ↺ to try again.' }
               : frame;
           }
           setShotKeyFrames(normalizedFrames);
@@ -390,7 +391,7 @@ export function StoryboardWorkspace({ initialStoryboardId }: { initialStoryboard
         }
       })
       .catch(() => {
-        setState({ phase: 'error', message: 'Could not load storyboard.' });
+        setState({ phase: 'error', message: 'Couldn’t open that board.' });
       });
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
@@ -436,10 +437,10 @@ export function StoryboardWorkspace({ initialStoryboardId }: { initialStoryboard
         setShotKeyFrames((prev) => ({ ...prev, [key]: { status: 'done', url: data.url } }));
       } else {
         const data = await res.json().catch(() => ({})) as { error?: string };
-        setShotKeyFrames((prev) => ({ ...prev, [key]: { status: 'error', url: null, error: data.error ?? 'Render failed — use ↺ to retry' } }));
+        setShotKeyFrames((prev) => ({ ...prev, [key]: { status: 'error', url: null, error: data.error ?? 'That didn’t render. Hit ↺ to try again.' } }));
       }
     } catch {
-      setShotKeyFrames((prev) => ({ ...prev, [key]: { status: 'error', url: null, error: 'Network error — use ↺ to retry' } }));
+      setShotKeyFrames((prev) => ({ ...prev, [key]: { status: 'error', url: null, error: 'Lost the connection. Hit ↺ to try again.' } }));
     }
   }
 
@@ -490,7 +491,7 @@ export function StoryboardWorkspace({ initialStoryboardId }: { initialStoryboard
         });
         if (!res.ok) {
           const data = (await res.json().catch(() => ({}))) as { error?: string };
-          failure = data.error ?? 'A reference could not be re-rendered.';
+          failure = data.error ?? 'One of the stills didn’t come out. Try it again.';
           // Out of credits stops the rest; anything else is one entity's problem.
           if (res.status === 402) break;
           continue;
@@ -503,7 +504,7 @@ export function StoryboardWorkspace({ initialStoryboardId }: { initialStoryboard
         }));
         done += 1;
       } catch {
-        failure = 'Network error while re-rendering references.';
+        failure = 'Lost the connection while redoing the stills.';
       }
     }
     setRestyling(false);
@@ -619,7 +620,7 @@ export function StoryboardWorkspace({ initialStoryboardId }: { initialStoryboard
   async function handledInsufficientCredits(res: Response): Promise<boolean> {
     if (res.status !== 402) return false;
     const data = await res.json().catch(() => ({})) as { error?: string };
-    setNotice({ message: data.error ?? 'Not enough credits to run this.', action: 'billing' });
+    setNotice({ message: data.error ?? 'You’re out of credits for this one.', action: 'billing' });
     return true;
   }
 
@@ -968,8 +969,8 @@ export function StoryboardWorkspace({ initialStoryboardId }: { initialStoryboard
               setSyncLog((prev) => [
                 ...prev,
                 event.alreadyInSync
-                  ? 'Prompts already in sync with approved references'
-                  : `Done — ${updated} of ${total} shot prompts updated`,
+                  ? 'Already matched to your stills'
+                  : `Done. ${updated} of ${total} shots updated`,
               ]);
               // Refresh local parsedJson so the edit-prompt textarea shows the new text
               const check = await fetch(`/api/storyboard/${id}`);
@@ -986,7 +987,7 @@ export function StoryboardWorkspace({ initialStoryboardId }: { initialStoryboard
         }
       }
     } catch {
-      setSyncLog((prev) => [...prev, 'Network error — please try again']);
+      setSyncLog((prev) => [...prev, 'Lost the connection. Try again.']);
     } finally {
       setSyncingPrompts(false);
     }
@@ -1001,12 +1002,12 @@ export function StoryboardWorkspace({ initialStoryboardId }: { initialStoryboard
     try {
       res = await fetch(`/api/storyboard/${id}/parse`, { method: 'POST' });
     } catch {
-      setState({ phase: 'error', message: 'Network error during parse.' });
+      setState({ phase: 'error', message: 'Lost the connection while building the board.' });
       return;
     }
 
     if (!res.body) {
-      setState({ phase: 'error', message: 'Server returned no response body during parse.' });
+      setState({ phase: 'error', message: 'The board came back empty. Try again.' });
       return;
     }
 
@@ -1107,7 +1108,7 @@ export function StoryboardWorkspace({ initialStoryboardId }: { initialStoryboard
           }
         }
       } catch { /* ignore recovery errors, fall through to error state */ }
-      setState({ phase: 'error', message: 'Lost connection during parse. Please try again.' });
+      setState({ phase: 'error', message: 'Lost the connection while building the board. Try again.' });
       return;
     } finally {
       activeReaderRef.current = null;
@@ -1116,7 +1117,7 @@ export function StoryboardWorkspace({ initialStoryboardId }: { initialStoryboard
     if (isCancelledRef.current) return;
     setState((prev) =>
       prev.phase === 'parsing'
-        ? { phase: 'error', message: 'Parse timed out. Please try again.' }
+        ? { phase: 'error', message: 'That took too long. Try again.' }
         : prev,
     );
   }
@@ -1209,7 +1210,7 @@ export function StoryboardWorkspace({ initialStoryboardId }: { initialStoryboard
       res = await fetch(`/api/storyboard/${info.id}/assemble`, { method: 'POST' });
     } catch {
       setFanOut(null);
-      setState({ phase: 'error', message: 'Network error while assembling the storyboard.' });
+      setState({ phase: 'error', message: 'Lost the connection while putting the board together.' });
       return;
     }
     const data = await res.json().catch(() => ({})) as {
@@ -1217,7 +1218,7 @@ export function StoryboardWorkspace({ initialStoryboardId }: { initialStoryboard
     };
     if (!res.ok || !data.markdown) {
       setFanOut(null);
-      setState({ phase: 'error', message: data.error ?? 'The storyboard could not be assembled.' });
+      setState({ phase: 'error', message: data.error ?? 'Couldn’t put the board together. Try again.' });
       return;
     }
     if (data.missing && data.missing.length > 0) {
@@ -1284,12 +1285,12 @@ export function StoryboardWorkspace({ initialStoryboardId }: { initialStoryboard
           head?: string; totalShots?: number; groups?: WritingGroupInfo[]; title?: string | null; error?: string;
         };
         if (!res.ok || !data.groups || !data.head || !data.totalShots) {
-          setNotice({ message: data.error ?? 'The changes to the bible could not be saved.' });
+          setNotice({ message: data.error ?? 'Couldn’t save your changes to the cast.' });
           return;
         }
         next = { id: info.id, title: data.title ?? info.title, head: data.head, totalShots: data.totalShots, groups: data.groups };
       } catch {
-        setNotice({ message: 'Network error — the changes to the bible were not saved.' });
+        setNotice({ message: 'Lost the connection, so your cast changes weren’t saved.' });
         return;
       } finally {
         setPlanSaving(false);
@@ -1315,7 +1316,7 @@ export function StoryboardWorkspace({ initialStoryboardId }: { initialStoryboard
         body: JSON.stringify({ script, ...(continueFrom ? { continueFrom } : {}) }),
       });
     } catch {
-      setState({ phase: 'error', message: 'Network error — could not reach server.' });
+      setState({ phase: 'error', message: 'Can’t reach Loomer right now. Check your connection.' });
       return;
     }
 
@@ -1332,7 +1333,7 @@ export function StoryboardWorkspace({ initialStoryboardId }: { initialStoryboard
         message:
           typeof data['error'] === 'string'
             ? data['error']
-            : 'Server error. Check that ANTHROPIC_API_KEY and DATABASE_URL are set in Vercel.',
+            : 'Something went wrong on our side. Try again in a moment.',
       });
       return;
     }
@@ -1433,7 +1434,7 @@ export function StoryboardWorkspace({ initialStoryboardId }: { initialStoryboard
           } else if (payload['type'] === 'error') {
             setState({
               phase: 'error',
-              message: (payload['message'] as string | undefined) ?? 'Generation failed.',
+              message: (payload['message'] as string | undefined) ?? 'That didn’t work. Try again.',
             });
             return;
           }
@@ -1444,7 +1445,7 @@ export function StoryboardWorkspace({ initialStoryboardId }: { initialStoryboard
       // than reporting a dead connection on a board we may be able to save.
       if (isCancelledRef.current) return;
       if (!stalled) {
-        setState({ phase: 'error', message: 'Lost connection to server mid-generation.' });
+        setState({ phase: 'error', message: 'Lost the connection part-way through. Try again.' });
         return;
       }
     } finally {
@@ -1480,8 +1481,8 @@ export function StoryboardWorkspace({ initialStoryboardId }: { initialStoryboard
               if (!salvaged.complete) {
                 setNotice({
                   message:
-                    `The writing stage was cut short — recovered ${salvaged.shotsKept} complete shot${salvaged.shotsKept === 1 ? '' : 's'}. ` +
-                    'Parsing what survived. For the full board, split the script into shorter passes.',
+                    `We ran out of time, but saved ${salvaged.shotsKept} finished shot${salvaged.shotsKept === 1 ? '' : 's'}. ` +
+                    'Building the board from those. For the rest, run the script in two halves.',
                 });
               }
               await doParse(sbId, data.title ?? 'Untitled', salvaged.markdown);
@@ -1628,23 +1629,26 @@ export function StoryboardWorkspace({ initialStoryboardId }: { initialStoryboard
 
 
   const tabDefs = [
-    { id: 'storyboard' as Tab, label: 'Script Analysis', enabled: hasStoryboard, done: storyboardComplete },
+    { id: 'storyboard' as Tab, label: 'Script', enabled: hasStoryboard, done: storyboardComplete },
     {
       id: 'shots' as Tab,
-      label: isLoaded ? `Shot list (${(state as { parsedJson: { shots?: unknown[] } }).parsedJson?.shots?.length ?? 0})` : 'Shot list',
+      label: 'Shot list',
+      count: isLoaded ? String((state as { parsedJson: { shots?: unknown[] } }).parsedJson?.shots?.length ?? 0) : null,
       enabled: hasShots,
       done: shotsComplete,
     },
     {
       id: 'images' as Tab,
-      label: totalEntities > 0 ? `Elements ${approvedCount}/${totalEntities}` : 'Elements',
+      label: 'Elements',
+      count: totalEntities > 0 && approvedCount < totalEntities ? `${approvedCount}/${totalEntities}` : null,
       enabled: hasImages,
       spinner: state.phase === 'generating_refs',
       done: imagesComplete,
     },
     {
       id: 'boards' as Tab,
-      label: shotsTotal > 0 ? `Storyboard ${shotsDone}/${shotsTotal}` : 'Storyboard',
+      label: 'Board',
+      count: shotsTotal > 0 && shotsDone < shotsTotal ? `${shotsDone}/${shotsTotal}` : null,
       enabled: hasBoards,
       spinner: shotsGenerating,
       done: boardsComplete,
@@ -1663,7 +1667,7 @@ export function StoryboardWorkspace({ initialStoryboardId }: { initialStoryboard
       <div className="flex items-start justify-between gap-4">
         <div>
           {'parsedJson' in state && state.parsedJson?.brand && (
-            <p style={{ fontFamily: "'JetBrains Mono', monospace", fontSize: 10, fontWeight: 'bold', letterSpacing: '0.16em', textTransform: 'uppercase', fontVariant: 'small-caps', color: 'var(--ink)', marginBottom: 6 }}>
+            <p className="eyebrow mb-2" style={{ color: 'var(--ink)' }}>
               {state.parsedJson.brand}
             </p>
           )}
@@ -1692,22 +1696,22 @@ export function StoryboardWorkspace({ initialStoryboardId }: { initialStoryboard
                 }
                 setEditingTitle(false);
               }}
-              className="display-serif bg-transparent border-0 border-b-2 border-stone-400 focus:outline-none focus:border-stone-700 w-full"
-              style={{ fontSize: 40, lineHeight: 0.95, letterSpacing: '-0.02em', color: 'var(--ink)', padding: '0 0 2px 0' }}
+              className="display text-4xl sm:text-5xl bg-transparent border-0 border-b-2 border-stone-300 focus:outline-none focus:border-stone-900 w-full pb-1 transition-colors"
+              style={{ color: 'var(--ink)' }}
             />
           ) : (
             <div className="group flex items-start gap-2">
-              <h1 className="display-serif" style={{ fontSize: 40, lineHeight: 0.95, letterSpacing: '-0.02em', color: 'var(--ink)' }}>
+              <h1 className="display text-4xl sm:text-5xl animate-rise" style={{ color: 'var(--ink)' }}>
                 {isLoaded && 'title' in state ? toTitleCase(state.title)
                   : (isGenerating || isParsing) && 'title' in state && state.title ? toTitleCase(state.title)
-                  : <em>Fine tune with film theory.</em>}
+                  : <>Fine tune with <span className="accent-serif">film theory.</span></>}
               </h1>
               {isLoaded && 'title' in state && (
                 <button
                   type="button"
-                  title="Rename project"
+                  title="Rename"
                   onClick={() => { setTitleDraft('title' in state ? state.title : ''); setEditingTitle(true); }}
-                  className="opacity-0 group-hover:opacity-100 transition-opacity mt-1 p-1 rounded hover:bg-stone-100 text-stone-400 hover:text-stone-700 flex-shrink-0"
+                  className="opacity-0 group-hover:opacity-100 focus-visible:opacity-100 transition-opacity mt-2 p-1.5 rounded-full hover:bg-stone-900/[0.06] text-stone-400 hover:text-stone-900 flex-shrink-0"
                 >
                   <Pencil className="h-3.5 w-3.5" />
                 </button>
@@ -1715,14 +1719,9 @@ export function StoryboardWorkspace({ initialStoryboardId }: { initialStoryboard
             </div>
           )}
           {state.phase === 'empty' && (
-            <div className="mt-3" style={{ maxWidth: 480 }}>
-              <p style={{ fontFamily: "'Newsreader', Georgia, serif", fontSize: 14, lineHeight: 1.5, color: 'var(--ink-dim)' }}>
-                Paste a script, premise, or beat list — Loomer breaks it into shots, sources reference stills, and renders cinematic key frames ready for client delivery.
-              </p>
-            </div>
-          )}
-          {'id' in state && (
-            <p style={{ fontFamily: "'JetBrains Mono', monospace", fontSize: 9, letterSpacing: '0.14em', textTransform: 'uppercase', color: 'var(--ink-dim)', marginTop: 6 }}>ID: {state.id}</p>
+            <p className="mt-4 max-w-md text-[15px] leading-relaxed text-stone-600 animate-rise [animation-delay:80ms]">
+              Paste a script, a premise or a few beats. You&rsquo;ll get a shot list, a cast, and a board you can share.
+            </p>
           )}
         </div>
         {isLoaded && 'warnings' in state && (
@@ -1731,31 +1730,32 @@ export function StoryboardWorkspace({ initialStoryboardId }: { initialStoryboard
               <button
                 type="button"
                 onClick={() => setActiveTab('storyboard')}
-                title="View integrity warnings on Script Analysis tab"
+                title="See what needs a look"
               >
                 <Badge variant="warning" className="cursor-pointer hover:opacity-80 transition-opacity">
-                  {state.warnings.length} {state.warnings.length === 1 ? 'warning' : 'warnings'}
+                  {state.warnings.length} to check
                 </Badge>
               </button>
             )}
-            <button
+            <Button
+              size="sm"
               onClick={() => { setState({ phase: 'empty' }); setScript(''); setRefStills({}); setShotKeyFrames({}); setActiveTab('storyboard'); }}
-              style={{ background: '#111', color: '#fff', fontFamily: "'JetBrains Mono', monospace", fontSize: 9, letterSpacing: '0.16em', textTransform: 'uppercase', border: 'none', padding: '7px 14px', cursor: 'pointer' }}
             >
-              +NEW
-            </button>
+              <Plus className="h-3.5 w-3.5" />
+              New board
+            </Button>
           </div>
         )}
       </div>
 
       {/* ── Non-fatal notice ── */}
       {notice && (
-        <div className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 flex items-start gap-3">
-          <AlertTriangle className="h-4 w-4 text-amber-600 flex-shrink-0 mt-0.5" />
+        <div className="rounded-2xl bg-amber-100/80 px-4 py-3 flex items-start gap-3 animate-rise">
+          <AlertTriangle className="h-4 w-4 text-amber-700 flex-shrink-0 mt-0.5" />
           <div className="flex-1 min-w-0">
-            <p className="text-sm text-amber-900">{notice.message}</p>
+            <p className="text-sm font-medium text-amber-950">{notice.message}</p>
             {notice.action === 'billing' && (
-              <a href="/billing" className="text-xs text-amber-800 underline hover:text-amber-950 mt-0.5 inline-block">
+              <a href="/billing" className="text-[13px] font-bold text-amber-950 underline underline-offset-2 mt-1 inline-block">
                 Top up credits
               </a>
             )}
@@ -1774,74 +1774,63 @@ export function StoryboardWorkspace({ initialStoryboardId }: { initialStoryboard
       {/* ── Tab bar — always visible ── */}
       {/* Scrolls on narrow screens: five monospace tabs are wider than a phone,
           and letting them widen the page pushes the whole layout off-screen. */}
-      <div
-        className="flex overflow-x-auto"
-        style={{ borderBottom: '1px solid var(--ink)', scrollbarWidth: 'none' }}
-      >
-        {tabDefs.map((tab) => (
-          <button
-            key={tab.id}
-            onClick={() => tab.enabled && setActiveTab(tab.id)}
-            aria-disabled={!tab.enabled}
-            style={{
-              fontFamily: "'JetBrains Mono', monospace",
-              fontSize: 10,
-              letterSpacing: '0.16em',
-              textTransform: 'uppercase',
-              padding: '10px 16px',
-              position: 'relative',
-              userSelect: 'none',
-              flexShrink: 0,
-              whiteSpace: 'nowrap',
-              display: 'flex',
-              alignItems: 'center',
-              gap: 6,
-              transition: 'color 0.15s',
-              color: !tab.enabled
-                ? 'var(--ink-ghost)'
-                : activeTab === tab.id
-                  ? 'var(--ink)'
-                  : 'var(--ink-low)',
-              cursor: !tab.enabled ? 'not-allowed' : 'pointer',
-              marginBottom: -1,
-              background: 'none',
-              border: 'none',
-              borderBottom: activeTab === tab.id ? '2px solid var(--ink)' : '2px solid transparent',
-            }}
-          >
-            {'spinner' in tab && tab.spinner ? (
-              <Loader2 className="h-3 w-3 animate-spin" />
-            ) : ('done' in tab && tab.done && activeTab !== tab.id) ? (
-              <CheckCircle2 style={{ width: 11, height: 11, color: '#3a9a5c', flexShrink: 0 }} />
-            ) : null}
-            {tab.label}
-          </button>
-        ))}
+      <div className="overflow-x-auto -mx-1 px-1" style={{ scrollbarWidth: 'none' }}>
+        <div className="inline-flex gap-1 rounded-full bg-stone-900/[0.06] p-1" role="tablist">
+          {tabDefs.map((tab) => {
+            const active = activeTab === tab.id;
+            return (
+              <button
+                key={tab.id}
+                role="tab"
+                aria-selected={active}
+                onClick={() => tab.enabled && setActiveTab(tab.id)}
+                aria-disabled={!tab.enabled}
+                className={`flex h-9 flex-shrink-0 select-none items-center gap-1.5 whitespace-nowrap rounded-full px-4 text-[13px] font-bold transition-[background-color,color,box-shadow] duration-300 ease-out ${
+                  !tab.enabled
+                    ? 'cursor-not-allowed text-stone-400/70'
+                    : active
+                      ? 'bg-white text-stone-950 shadow-[0_1px_2px_rgba(11,11,12,0.08),0_6px_16px_-10px_rgba(11,11,12,0.4)]'
+                      : 'text-stone-500 hover:text-stone-950'
+                }`}
+              >
+                {tab.label}
+                {'count' in tab && tab.count && (
+                  <span className={`num text-[11px] font-extrabold ${active ? 'text-stone-400' : 'text-stone-400/80'}`}>{tab.count}</span>
+                )}
+                {'spinner' in tab && tab.spinner ? (
+                  <Loader2 className="h-3 w-3 animate-spin" />
+                ) : ('done' in tab && tab.done && !active) ? (
+                  <Check className="h-3 w-3 text-emerald-600 animate-pop" strokeWidth={3.5} />
+                ) : null}
+              </button>
+            );
+          })}
+        </div>
       </div>
 
       {/* ── Settings panel — only when storyboard is loaded ── */}
       {isLoaded && 'parsedJson' in state && (activeTab === 'images' || activeTab === 'boards') && (
-        <div className="glass rounded-2xl p-6 space-y-5">
+        <div className="glass rounded-3xl p-6 space-y-6 animate-rise">
           <div>
-            <h3 className="font-semibold text-stone-900 text-sm">Generation settings</h3>
-            <p className="text-xs text-stone-500 mt-0.5">
-              Choose how reference stills and key frames will look.
+            <h3 className="text-lg font-extrabold tracking-tight text-stone-950">The look</h3>
+            <p className="text-[13px] text-stone-500 mt-0.5">
+              Pick a style. Every still and frame follows it.
             </p>
           </div>
 
           {/* Style picker — house looks plus the director's saved styles */}
           <div className="space-y-2">
             <div className="flex items-center justify-between">
-              <p className="text-xs font-medium text-stone-600">Visual style</p>
-              <a href="/styles" className="text-xs text-stone-400 hover:text-stone-700 transition-colors">
-                Manage styles
+              <p className="eyebrow">Style</p>
+              <a href="/styles" className="text-xs font-bold text-stone-500 hover:text-stone-950 transition-colors">
+                Your styles
               </a>
             </div>
             {/* Horizontal carousel: two house styles, then up to five saved ones. */}
             <div className="flex gap-3 overflow-x-auto pb-1 -mx-1 px-1">
               {([
-                { value: 'PHOTOREAL' as const, icon: Camera, label: 'Photoreal', description: 'Matches your DP & film stock' },
-                { value: 'WATERCOLOUR_SKETCH' as const, icon: Paintbrush, label: 'Watercolour sketch', description: 'Pencil lines, muted wash' },
+                { value: 'PHOTOREAL' as const, icon: Camera, label: 'Photoreal', description: 'Looks like it was shot on set' },
+                { value: 'WATERCOLOUR_SKETCH' as const, icon: Paintbrush, label: 'Watercolour sketch', description: 'Loose pencil, soft wash' },
               ] as const).map(({ value, icon: Icon, label, description }) => {
                 const active = renderStyle === value;
                 return (
@@ -1849,13 +1838,13 @@ export function StoryboardWorkspace({ initialStoryboardId }: { initialStoryboard
                     key={value}
                     onClick={() => { setRenderStyle(value); setStyleId(null); }}
                     disabled={state.phase === 'generating_refs'}
-                    className={`w-44 flex-shrink-0 rounded-xl border p-4 text-left transition-all disabled:opacity-50 disabled:cursor-not-allowed ${
-                      active ? 'border-stone-900 bg-stone-900 text-white' : 'border-stone-200 hover:border-stone-300 bg-white'
+                    className={`w-44 flex-shrink-0 rounded-2xl border p-4 text-left transition-[background-color,border-color,color,transform] duration-300 ease-out active:scale-[0.98] disabled:opacity-50 disabled:cursor-not-allowed ${
+                      active ? 'border-stone-950 bg-stone-950 text-white' : 'border-stone-200 hover:border-stone-950 bg-white'
                     }`}
                   >
-                    <Icon className={`h-4 w-4 mb-2 ${active ? 'text-white' : 'text-stone-500'}`} />
-                    <p className={`text-xs font-medium ${active ? 'text-white' : 'text-stone-900'}`}>{label}</p>
-                    <p className={`text-xs mt-0.5 ${active ? 'text-stone-300' : 'text-stone-400'}`}>{description}</p>
+                    <Icon className={`h-5 w-5 mb-3 ${active ? 'text-white' : 'text-stone-900'}`} strokeWidth={2.2} />
+                    <p className={`text-sm font-extrabold tracking-tight ${active ? 'text-white' : 'text-stone-950'}`}>{label}</p>
+                    <p className={`text-xs mt-0.5 ${active ? 'text-stone-300' : 'text-stone-500'}`}>{description}</p>
                   </button>
                 );
               })}
@@ -1867,8 +1856,8 @@ export function StoryboardWorkspace({ initialStoryboardId }: { initialStoryboard
                     key={style.id}
                     onClick={() => { setRenderStyle('STYLE_REF'); setStyleId(style.id); }}
                     disabled={state.phase === 'generating_refs'}
-                    className={`w-44 flex-shrink-0 rounded-xl border p-4 text-left transition-all disabled:opacity-50 disabled:cursor-not-allowed ${
-                      active ? 'border-stone-900 bg-stone-900 text-white' : 'border-stone-200 hover:border-stone-300 bg-white'
+                    className={`w-44 flex-shrink-0 rounded-2xl border p-4 text-left transition-[background-color,border-color,color,transform] duration-300 ease-out active:scale-[0.98] disabled:opacity-50 disabled:cursor-not-allowed ${
+                      active ? 'border-stone-950 bg-stone-950 text-white' : 'border-stone-200 hover:border-stone-950 bg-white'
                     }`}
                   >
                     {/* Thumbnail strip — the style read at a glance. */}
@@ -1881,13 +1870,13 @@ export function StoryboardWorkspace({ initialStoryboardId }: { initialStoryboard
                           alt=""
                           loading="lazy"
                           decoding="async"
-                          className="h-8 w-8 rounded object-cover"
+                          className="h-8 w-8 rounded-lg object-cover"
                         />
                       ))}
                     </div>
-                    <p className={`text-xs font-medium truncate ${active ? 'text-white' : 'text-stone-900'}`}>{style.name}</p>
+                    <p className={`text-sm font-extrabold tracking-tight truncate ${active ? 'text-white' : 'text-stone-950'}`}>{style.name}</p>
                     <p
-                      className={`text-xs mt-0.5 line-clamp-2 ${active ? 'text-stone-300' : 'text-stone-400'}`}
+                      className={`text-xs mt-0.5 line-clamp-2 ${active ? 'text-stone-300' : 'text-stone-500'}`}
                       title={style.summary ?? undefined}
                     >
                       {style.summary
@@ -1900,10 +1889,10 @@ export function StoryboardWorkspace({ initialStoryboardId }: { initialStoryboard
               {savedStyles.length === 0 && (
                 <a
                   href="/styles"
-                  className="w-44 flex-shrink-0 rounded-xl border border-dashed border-stone-300 p-4 flex flex-col items-center justify-center gap-2 text-stone-400 hover:border-stone-400 hover:text-stone-600 transition-colors"
+                  className="w-44 flex-shrink-0 rounded-2xl border border-dashed border-stone-300 p-4 flex flex-col items-center justify-center gap-2 text-stone-500 hover:border-stone-950 hover:text-stone-950 transition-colors"
                 >
-                  <Upload className="h-4 w-4" />
-                  <span className="text-xs text-center">Save a style</span>
+                  <Plus className="h-5 w-5" strokeWidth={2.2} />
+                  <span className="text-xs font-bold text-center">Add your own</span>
                 </a>
               )}
             </div>
@@ -1911,11 +1900,11 @@ export function StoryboardWorkspace({ initialStoryboardId }: { initialStoryboard
 
           {/* Model picker */}
           <div className="space-y-2">
-            <p className="text-xs font-medium text-stone-600">Image model</p>
+            <p className="eyebrow">Image model</p>
             {modelsLoading ? (
-              <div className="flex items-center gap-2 text-xs text-stone-400">
+              <div className="flex items-center gap-2 text-[13px] text-stone-500">
                 <Loader2 className="h-3 w-3 animate-spin" />
-                Checking available models…
+                One moment…
               </div>
             ) : (
               <div className="relative">
@@ -1923,7 +1912,7 @@ export function StoryboardWorkspace({ initialStoryboardId }: { initialStoryboard
                   value={imageModel}
                   onChange={(e) => setImageModel(e.target.value)}
                   disabled={state.phase === 'generating_refs'}
-                  className="w-full appearance-none rounded-lg border border-stone-200 bg-white px-3 py-2 pr-8 text-xs text-stone-900 focus:outline-none focus:ring-2 focus:ring-stone-900/20 disabled:opacity-50 disabled:cursor-not-allowed"
+                  className="w-full appearance-none rounded-xl border border-stone-200 bg-white px-3.5 py-2.5 pr-9 text-[13px] font-semibold text-stone-900 hover:border-stone-300 focus:border-stone-900 focus:outline-none transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
                 >
                   {availableModels.map((m) => (
                     <option key={m.id} value={m.id}>
@@ -1942,11 +1931,11 @@ export function StoryboardWorkspace({ initialStoryboardId }: { initialStoryboard
               <button
                 type="button"
                 onClick={() => setNotifyWhenDone((v) => !v)}
-                title={notifyWhenDone ? 'Notifications on — click to disable' : 'Notify me when done'}
-                className={`h-8 w-8 flex items-center justify-center rounded-lg border transition-colors ${
+                title={notifyWhenDone ? 'We’ll ping you when it’s done. Click to turn off.' : 'Ping me when it’s done'}
+                className={`h-9 w-9 flex items-center justify-center rounded-full border transition-[background-color,border-color,color,transform] duration-200 active:scale-95 ${
                   notifyWhenDone
-                    ? 'border-stone-900 bg-stone-900 text-white'
-                    : 'border-stone-200 bg-white text-stone-400 hover:border-stone-400 hover:text-stone-700'
+                    ? 'border-stone-950 bg-stone-950 text-white'
+                    : 'border-stone-200 bg-white text-stone-500 hover:border-stone-950 hover:text-stone-950'
                 }`}
               >
                 {notifyWhenDone ? <Bell className="h-3.5 w-3.5" /> : <BellOff className="h-3.5 w-3.5" />}
@@ -1957,8 +1946,8 @@ export function StoryboardWorkspace({ initialStoryboardId }: { initialStoryboard
                   type="button"
                   onClick={() => { if ('id' in state) void runContinuityCheck(state.id); }}
                   disabled={continuityChecking}
-                  title={continuityChecking ? 'Checking continuity…' : 'Check continuity'}
-                  className="h-8 w-8 flex items-center justify-center rounded-lg border border-stone-200 bg-white text-stone-400 hover:border-stone-400 hover:text-stone-700 transition-colors disabled:opacity-50"
+                  title={continuityChecking ? 'Checking the cuts' : 'Check continuity'}
+                  className="h-9 w-9 flex items-center justify-center rounded-full border border-stone-200 bg-white text-stone-500 hover:border-stone-950 hover:text-stone-950 transition-[border-color,color,transform] duration-200 active:scale-95 disabled:opacity-50"
                 >
                   {continuityChecking ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <ScanEye className="h-3.5 w-3.5" />}
                 </button>
@@ -1967,13 +1956,12 @@ export function StoryboardWorkspace({ initialStoryboardId }: { initialStoryboard
             <div className="flex items-center gap-2 flex-wrap">
               {/* Ref generation */}
               {state.phase === 'generating_refs' ? (
-                <div className="flex items-center gap-2 text-xs text-stone-500">
-                  <Loader2 className="h-3 w-3 animate-spin" />
-                  Generating stills
+                <div className="flex items-center gap-2 text-[13px] font-semibold text-stone-900">
+                  <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                  {refsCurrentEntity ? `Casting ${entityDisplayName(refsCurrentEntity)}` : 'Making stills'}
                   {totalEntities > 0 && refsStartedAt > 0 && (
                     <StageCountdown stage="refs" done={refsSettled} total={totalEntities} startedAt={refsStartedAt} />
                   )}
-                  {refsCurrentEntity && <span className="font-mono text-stone-400">{refsCurrentEntity}</span>}
                 </div>
               ) : (
                 <Button
@@ -1987,7 +1975,7 @@ export function StoryboardWorkspace({ initialStoryboardId }: { initialStoryboard
                 >
                   <ImageIcon className="h-3.5 w-3.5" />
                   {state.phase === 'refs_done' || state.phase === 'generating_shots' || state.phase === 'shots_done'
-                    ? 'Redo stills' : 'Generate stills'}
+                    ? 'Redo stills' : 'Make the stills'}
                 </Button>
               )}
 
@@ -1995,7 +1983,7 @@ export function StoryboardWorkspace({ initialStoryboardId }: { initialStoryboard
               {renderStyle === 'PHOTOREAL' && hasAnyApproved && !shotsGenerating
                 && (state.phase === 'refs_done' || state.phase === 'shots_done') && (
                 <label
-                  className="flex items-start gap-2 text-xs text-stone-600 max-w-md cursor-pointer"
+                  className="flex items-start gap-2 text-[13px] font-semibold text-stone-900 max-w-md cursor-pointer"
                   title="Each scene's widest shot is rendered first and shown to the model when it renders the scene's other frames, so the room stays laid out the same way. Scenes with no wide shot are unaffected."
                 >
                   <input
@@ -2006,9 +1994,9 @@ export function StoryboardWorkspace({ initialStoryboardId }: { initialStoryboard
                     data-testid="scene-master-toggle"
                   />
                   <span>
-                    Hold each scene&rsquo;s layout to its wide shot
-                    <span className="block text-stone-400">
-                      Experimental. Applies to frames rendered from now on; try it on one scene before a whole board.
+                    Keep each room consistent
+                    <span className="block text-xs font-medium text-stone-500">
+                      Beta. Renders a scene&rsquo;s wide shot first, then matches the rest to it.
                     </span>
                   </span>
                 </label>
@@ -2017,9 +2005,9 @@ export function StoryboardWorkspace({ initialStoryboardId }: { initialStoryboard
               {/* Generate boards — only once some refs are approved */}
               {(state.phase === 'refs_done' || state.phase === 'shots_done' || state.phase === 'generating_shots') && hasAnyApproved && (
                 shotsGenerating ? (
-                  <div className="flex items-center gap-2 text-xs text-stone-500">
-                    <Loader2 className="h-3 w-3 animate-spin" />
-                    Generating boards
+                  <div className="flex items-center gap-2 text-[13px] font-semibold text-stone-900">
+                    <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                    Rendering frames
                     {framesRunTotal > 0 && framesStartedAt > 0 && (
                       <StageCountdown stage="frames" done={framesRunDone} total={framesRunTotal} startedAt={framesStartedAt} />
                     )}
@@ -2032,7 +2020,7 @@ export function StoryboardWorkspace({ initialStoryboardId }: { initialStoryboard
                     size={Object.keys(shotKeyFrames).length > 0 ? 'sm' : 'default'}
                   >
                     <Film className="h-4 w-4" />
-                    {Object.keys(shotKeyFrames).length > 0 ? 'Regenerate boards' : 'Generate boards'}
+                    {Object.keys(shotKeyFrames).length > 0 ? 'Re-render the board' : 'Render the board'}
                     <ChevronRight className="h-4 w-4" />
                   </Button>
                 )
@@ -2046,9 +2034,9 @@ export function StoryboardWorkspace({ initialStoryboardId }: { initialStoryboard
             <div className="border-t border-stone-100 pt-4 space-y-2">
               <div className="flex items-center justify-between">
                 <div>
-                  <p className="text-xs font-medium text-stone-700">Sync shot prompts from references</p>
-                  <p className="text-xs text-stone-400 mt-0.5">
-                    Rewrites appearance descriptions in affected shot prompts to match your approved reference images.
+                  <p className="text-[13px] font-bold text-stone-950">Match the shots to your stills</p>
+                  <p className="text-xs text-stone-500 mt-0.5">
+                    Changed a still? This updates how each shot describes that person or place.
                   </p>
                 </div>
                 <Button
@@ -2058,9 +2046,9 @@ export function StoryboardWorkspace({ initialStoryboardId }: { initialStoryboard
                   onClick={() => { if ('id' in state) void syncPrompts(state.id); }}
                 >
                   {syncingPrompts ? (
-                    <><Loader2 className="h-3.5 w-3.5 animate-spin" />Syncing…</>
+                    <><Loader2 className="h-3.5 w-3.5 animate-spin" />Updating</>
                   ) : (
-                    'Sync prompts'
+                    'Update shots'
                   )}
                 </Button>
               </div>
@@ -2069,9 +2057,9 @@ export function StoryboardWorkspace({ initialStoryboardId }: { initialStoryboard
                   <button
                     type="button"
                     onClick={() => setShowSyncLog((v) => !v)}
-                    className="text-xs text-stone-400 hover:text-stone-600 transition-colors"
+                    className="text-xs font-bold text-stone-500 hover:text-stone-950 transition-colors"
                   >
-                    {showSyncLog ? '▾ Hide log' : '▸ Show log'}
+                    {showSyncLog ? 'Hide what changed' : 'See what changed'}
                   </button>
                   {showSyncLog && (
                     <div className="mt-1.5 rounded-lg bg-stone-50 border border-stone-100 p-2.5 space-y-1 max-h-40 overflow-y-auto">
@@ -2094,14 +2082,14 @@ export function StoryboardWorkspace({ initialStoryboardId }: { initialStoryboard
         <div className="space-y-4">
           {/* Input form — empty state */}
           {state.phase === 'empty' && (
-            <div className="glass rounded-2xl p-6 space-y-4">
+            <div className="glass rounded-3xl p-5 sm:p-6 space-y-4 animate-rise [animation-delay:140ms]">
               <Textarea
                 placeholder="INT. PIER - LATE AFTERNOON&#10;&#10;Leo, 8, stands at the rail with his crimson kite..."
                 value={script}
                 onChange={(e) => setScript(e.target.value)}
-                className="min-h-[280px] font-mono text-xs"
+                className="min-h-[280px] font-mono text-[13px] leading-relaxed"
               />
-              <div className="flex flex-wrap items-center gap-x-5 gap-y-2 text-xs text-stone-600">
+              <div className="flex flex-wrap items-center gap-x-5 gap-y-2 text-[13px] font-semibold text-stone-700">
                 <label className="flex items-center gap-2 cursor-pointer">
                   <input
                     type="checkbox"
@@ -2110,21 +2098,21 @@ export function StoryboardWorkspace({ initialStoryboardId }: { initialStoryboard
                       setReviewBible(e.target.checked);
                       try { window.localStorage.setItem('loomer-review-bible', e.target.checked ? '1' : '0'); } catch { /* private mode */ }
                     }}
-                    className="h-3.5 w-3.5 rounded border-stone-300"
+                    className="h-4 w-4 rounded border-stone-300 accent-stone-950"
                     data-testid="review-bible-toggle"
                   />
-                  Pause after the bible so I can check it
+                  Let me check the cast first
                 </label>
                 {earlierBoards.length > 0 && (
                   <label className="flex items-center gap-2">
-                    Continue the cast from
+                    Same cast as
                     <select
                       value={continueFrom}
                       onChange={(e) => setContinueFrom(e.target.value)}
-                      className="h-7 max-w-[220px] rounded-md border border-stone-200 bg-white px-2 text-xs text-stone-700"
+                      className="h-8 max-w-[220px] rounded-full border border-stone-200 bg-white px-3 text-[13px] font-semibold text-stone-900 hover:border-stone-950 transition-colors"
                       data-testid="continue-from"
                     >
-                      <option value="">a new bible</option>
+                      <option value="">no one (start fresh)</option>
                       {earlierBoards.map((b) => (
                         <option key={b.id} value={b.id}>
                           {b.title}{b.shot_count ? ` (${b.shot_count} shots)` : ''}
@@ -2135,10 +2123,10 @@ export function StoryboardWorkspace({ initialStoryboardId }: { initialStoryboard
                 )}
               </div>
               <div className="flex items-center justify-between">
-                <span className="text-xs text-stone-400">
-                  {script.length > 0 ? `${script.length} chars` : ''}
+                <span className="num text-xs font-semibold text-stone-400">
+                  {script.trim().length > 0 ? `${script.trim().split(/\s+/).length} words` : ''}
                 </span>
-                <Button onClick={() => { void generate(); }} disabled={!script.trim()}>
+                <Button size="lg" onClick={() => { void generate(); }} disabled={!script.trim()}>
                   Generate storyboard
                   <ChevronRight className="h-4 w-4" />
                 </Button>
@@ -2148,12 +2136,12 @@ export function StoryboardWorkspace({ initialStoryboardId }: { initialStoryboard
 
           {/* Error */}
           {state.phase === 'error' && (
-            <div className="glass rounded-2xl p-6 border-red-200/60 bg-red-50/40 space-y-3">
-              <div className="flex items-center gap-2 text-red-700">
+            <div className="rounded-3xl bg-red-50 p-6 space-y-3 animate-rise">
+              <div className="flex items-center gap-2 text-red-800">
                 <AlertTriangle className="h-4 w-4 flex-shrink-0" />
-                <span className="font-medium text-sm">Something went wrong</span>
+                <span className="font-extrabold tracking-tight">That didn&rsquo;t work</span>
               </div>
-              <p className="text-sm text-red-600 whitespace-pre-wrap">{state.message}</p>
+              <p className="text-sm font-medium text-red-900/80 whitespace-pre-wrap">{state.message}</p>
               <Button variant="secondary" size="sm" onClick={() => setState({ phase: 'empty' })}>
                 Try again
               </Button>
@@ -2172,22 +2160,21 @@ export function StoryboardWorkspace({ initialStoryboardId }: { initialStoryboard
 
           {/* Some shots failed every retry */}
           {state.phase === 'writing_incomplete' && (
-            <div className="glass rounded-2xl p-6 space-y-3 border-amber-200/70 bg-amber-50/40" data-testid="writing-incomplete">
-              <div className="flex items-center gap-2 text-amber-800">
+            <div className="rounded-3xl bg-amber-100/70 p-6 space-y-3 animate-rise" data-testid="writing-incomplete">
+              <div className="flex items-center gap-2 text-amber-950">
                 <AlertTriangle className="h-4 w-4 flex-shrink-0" />
-                <span className="font-medium text-sm">
+                <span className="font-extrabold tracking-tight">
                   {state.missing.length} of {state.info.totalShots} shots could not be written
                 </span>
               </div>
-              <p className="text-sm text-stone-600">
+              <p className="text-sm font-medium text-amber-950/80">
                 Shot{state.missing.length === 1 ? '' : 's'} {state.missing.map((n) => String(n).padStart(2, '0')).join(', ')} failed
-                three attempts. Everything else is saved. Retrying asks only for the missing shots.
-                Continuing without them gives a board that stops before shot {String(state.missing[0]).padStart(2, '0')},
-                because a board cannot have a gap in its numbering.
+                three tries. Everything else is saved. Retry just {state.missing.length === 1 ? 'that one' : 'those'}
+                {state.missing[0]! > 1 ? `, or carry on with what comes before shot ${String(state.missing[0]).padStart(2, '0')}.` : '.'}
               </p>
               <div className="flex items-center gap-2 flex-wrap">
                 <Button size="sm" onClick={() => { setStageStartedAt(Date.now()); void writeShots(state.info); }}>
-                  Retry the missing shots
+                  Retry {state.missing.length === 1 ? 'that shot' : 'those shots'}
                 </Button>
                 {state.missing[0]! > 1 && (
                   <Button variant="secondary" size="sm" onClick={() => { void assembleAndParse(state.info); }}>
@@ -2216,16 +2203,21 @@ export function StoryboardWorkspace({ initialStoryboardId }: { initialStoryboard
                 />
               </div>
               <div className="flex justify-end">
-                <Button variant="ghost" size="sm" className="h-6 px-2 text-xs text-stone-400 hover:text-stone-600" onClick={cancelActive}>
-                  <X className="h-3 w-3 mr-1" />Cancel
+                <Button variant="ghost" size="sm" onClick={cancelActive}>
+                  <X className="h-3.5 w-3.5" />Stop
                 </Button>
               </div>
               <WaitCard estimate="Good moment for a coffee." />
-              {isGenerating && (
-                <pre className="text-xs font-mono text-stone-600 bg-stone-50/60 rounded-xl p-4 overflow-auto max-h-[500px] whitespace-pre-wrap leading-relaxed border border-stone-100">
-                  {'markdown' in state ? state.markdown : ''}
-                  <span className="inline-block w-1.5 h-3 bg-stone-400 animate-pulse ml-0.5 align-middle" />
-                </pre>
+              {isGenerating && 'markdown' in state && state.markdown.length > 0 && (
+                <details className="group">
+                  <summary className="cursor-pointer list-none text-[13px] font-bold text-stone-500 hover:text-stone-950 transition-colors">
+                    <ChevronRight className="inline h-3.5 w-3.5 -mt-0.5 transition-transform duration-200 group-open:rotate-90" /> Watch it being written
+                  </summary>
+                  <pre className="mt-3 text-xs font-mono text-stone-700 bg-white rounded-2xl p-5 overflow-auto max-h-[500px] whitespace-pre-wrap leading-relaxed border border-black/[0.06]">
+                    {state.markdown}
+                    <span className="inline-block w-1.5 h-3 bg-stone-900 animate-pulse ml-0.5 align-middle" />
+                  </pre>
+                </details>
               )}
             </div>
           )}
@@ -2234,23 +2226,22 @@ export function StoryboardWorkspace({ initialStoryboardId }: { initialStoryboard
           {isLoaded && 'markdown' in state && (
             <div className="space-y-3" data-testid="board-loaded">
               {'warnings' in state && state.warnings.length > 0 && (
-                <div className="bg-amber-50/60 border border-amber-200/60 rounded-xl p-4 space-y-2">
-                  <div className="flex items-start justify-between gap-3">
-                    <p className="text-xs font-medium text-amber-700">
-                      {state.warnings.length} integrity {state.warnings.length === 1 ? 'warning' : 'warnings'} — non-fatal, storyboard is still usable
-                    </p>
-                  </div>
-                  <p className="text-xs text-amber-600/80">
-                    <strong>Bible-injection warnings</strong> fire when a character&apos;s entity name doesn&apos;t appear verbatim in the shot prompt. This is usually a false positive — the storyboard skill often uses pronouns or scene descriptions (&quot;the woman&quot;, &quot;she&quot;) rather than repeating the entity name. The reference image will still be used for conditioning. Warnings about missing descriptions or very short prompts are more likely to need attention.
+                <details className="group rounded-2xl bg-amber-100/70 px-5 py-4">
+                  <summary className="cursor-pointer list-none flex items-center justify-between gap-3 text-sm font-bold text-amber-950">
+                    <span>{state.warnings.length} {state.warnings.length === 1 ? 'thing' : 'things'} worth a glance</span>
+                    <ChevronRight className="h-4 w-4 transition-transform duration-200 group-open:rotate-90" />
+                  </summary>
+                  <p className="text-[13px] font-medium text-amber-950/75 mt-2">
+                    Usually harmless. A shot sometimes says &ldquo;he&rdquo; or &ldquo;the woman&rdquo; instead of a name. Only worth a fix if a frame shows the wrong person.
                   </p>
-                  <div className="space-y-1 pt-1 border-t border-amber-200/50">
+                  <ul className="mt-3 space-y-1.5 border-t border-amber-950/10 pt-3">
                     {state.warnings.map((w, i) => (
-                      <p key={i} className="text-xs text-amber-700 font-mono leading-snug">• {w}</p>
+                      <li key={i} className="text-xs font-medium text-amber-950/80 leading-snug">{w}</li>
                     ))}
-                  </div>
-                </div>
+                  </ul>
+                </details>
               )}
-              <pre className="text-xs font-mono text-stone-600 bg-stone-50/60 rounded-xl p-4 overflow-auto max-h-[600px] whitespace-pre-wrap leading-relaxed border border-stone-100">
+              <pre className="text-xs font-mono text-stone-700 bg-white rounded-2xl p-5 overflow-auto max-h-[600px] whitespace-pre-wrap leading-relaxed border border-black/[0.06]">
                 {state.markdown}
               </pre>
             </div>
@@ -2265,67 +2256,63 @@ export function StoryboardWorkspace({ initialStoryboardId }: { initialStoryboard
           <div className="flex items-center justify-end gap-2">
             {confirmingReparse ? (
               <div className="flex items-center gap-2">
-                <span className="text-xs text-stone-500">Re-parse the script? This rebuilds the shot list.</span>
+                <span className="text-[13px] font-semibold text-stone-700">Rebuild the shot list from the script?</span>
                 <Button
                   size="sm"
                   variant="secondary"
-                  className="h-7 px-2.5 text-xs"
                   onClick={() => {
                     setConfirmingReparse(false);
                     if ('markdown' in state) void doParse(state.id, state.title, state.markdown);
                   }}
                 >
-                  Yes, redo
+                  Rebuild
                 </Button>
                 <button
                   type="button"
                   onClick={() => setConfirmingReparse(false)}
-                  className="text-xs text-stone-400 hover:text-stone-700 transition-colors px-1.5 py-1"
+                  className="text-[13px] font-bold text-stone-500 hover:text-stone-950 transition-colors px-1.5 py-1"
                 >
-                  Cancel
+                  Keep it
                 </button>
               </div>
             ) : (
               <button
                 type="button"
                 onClick={() => setConfirmingReparse(true)}
-                title="Re-parse the source script into a fresh shot list"
-                className="flex items-center gap-1.5 text-xs text-stone-500 hover:text-stone-900 transition-colors px-2 py-1 rounded-md hover:bg-stone-100"
+                title="Start the shot list again from the script"
+                className="flex items-center gap-1.5 text-[13px] font-bold text-stone-500 hover:text-stone-950 transition-colors px-3 py-1.5 rounded-full hover:bg-stone-900/[0.06]"
               >
-                <ScanEye className="h-3.5 w-3.5" />
-                Redo shot list
+                <RefreshCw className="h-3.5 w-3.5" />
+                Rebuild shot list
               </button>
             )}
           </div>
           {/* eslint-disable-next-line @typescript-eslint/no-explicit-any */}
           {(state.parsedJson?.shots ?? []).map((shot: any) => (
-            <div key={shot.shot_number as number} className="glass rounded-xl p-4 space-y-2">
-              <div className="flex items-start justify-between gap-3">
-                <div className="flex items-center gap-2 min-w-0">
-                  <span className="text-xs font-mono font-semibold text-stone-400 flex-shrink-0 w-7">
-                    {(shot.shot_label as string | undefined) ?? String(shot.shot_number as number).padStart(2, '0')}
+            <div key={shot.shot_number as number} className="glass lift rounded-2xl p-5 flex gap-5">
+              <span className="slate text-4xl text-stone-950 w-12 flex-shrink-0">
+                {(shot.shot_label as string | undefined) ?? String(shot.shot_number as number).padStart(2, '0')}
+              </span>
+              <div className="min-w-0 flex-1 space-y-1.5">
+                <div className="flex items-baseline justify-between gap-3">
+                  <span className="text-base font-extrabold tracking-tight text-stone-950 truncate">{shot.descriptor as string}</span>
+                  <span className="text-xs font-bold text-stone-500 flex-shrink-0" title={shot.grammar?.scale as string}>
+                    {[scaleName(shot.grammar?.scale as string | undefined), shot.grammar?.lens as string | undefined].filter(Boolean).join(' · ')}
                   </span>
-                  <span className="text-sm font-medium text-stone-900 truncate">{shot.descriptor as string}</span>
                 </div>
-                <div className="flex items-center gap-1.5 flex-shrink-0">
-                  <Badge variant="outline" className="text-xs">{shot.grammar?.scale as string}</Badge>
-                  <Badge variant="outline" className="text-xs">{shot.grammar?.lens as string}</Badge>
-                </div>
+                <p className="text-[13px] font-medium text-stone-600">{shot.function as string}</p>
+                {shot.action_beat && (
+                  <p className="text-[13px] text-stone-500 leading-relaxed">{shot.action_beat as string}</p>
+                )}
+                {(shot.continuity?.characters as string[] | undefined)?.length ? (
+                  <p className="text-xs font-bold text-stone-400 pt-0.5">
+                    {[...(shot.continuity.characters as string[]), shot.continuity.location_id as string]
+                      .filter(Boolean)
+                      .map((entityId) => entityDisplayName(entityId))
+                      .join(' · ')}
+                  </p>
+                ) : null}
               </div>
-              <p className="text-xs text-stone-500 pl-9">{shot.function as string}</p>
-              {shot.action_beat && (
-                <p className="text-xs text-stone-600 pl-9 leading-relaxed">{shot.action_beat as string}</p>
-              )}
-              {(shot.continuity?.characters as string[] | undefined)?.length ? (
-                <div className="pl-9 flex flex-wrap items-center gap-1.5">
-                  {(shot.continuity.characters as string[]).map((c) => (
-                    <span key={c} className="text-xs font-mono text-stone-400 bg-stone-100 rounded px-1.5 py-0.5">{c}</span>
-                  ))}
-                  <span className="text-xs font-mono text-stone-400 bg-stone-100 rounded px-1.5 py-0.5">
-                    {shot.continuity.location_id as string}
-                  </span>
-                </div>
-              ) : null}
             </div>
           ))}
         </div>
@@ -2335,16 +2322,16 @@ export function StoryboardWorkspace({ initialStoryboardId }: { initialStoryboard
       {activeTab === 'images' && isLoaded && 'parsedJson' in state && (
         <div className="space-y-6">
           {refsInOtherStyle.length > 0 && state.phase !== 'generating_refs' && (
-            <div className="rounded-xl border border-amber-200 bg-amber-50/70 p-4 space-y-2" data-testid="ref-style-notice">
-              <p className="text-sm text-amber-900">
+            <div className="rounded-3xl bg-amber-100/70 p-5 space-y-3 animate-rise" data-testid="ref-style-notice">
+              <p className="text-sm font-medium text-amber-950">
                 <strong>
                   {refsInOtherStyle.length} approved reference{refsInOtherStyle.length === 1 ? ' was' : 's were'} made in{' '}
                   {[...new Set(refsInOtherStyle.map((m) => describeStyleKey(m.madeIn, (sid) => savedStyles.find((x) => x.id === sid)?.name ?? null)))].join(' and ')}
                 </strong>
                 , and this board is now set to {describeStyleKey(styleKey(renderStyle, styleId), (sid) => savedStyles.find((x) => x.id === sid)?.name ?? null)}.
-                Frames take their look from the references as well as the style, so expect it to drift from frame to frame.
+                Frames copy the look of their stills, so expect it to wander.
               </p>
-              <p className="text-xs text-amber-800">
+              <p className="text-xs font-bold text-amber-950/70">
                 {refsInOtherStyle.map((m) => entityDisplayName(m.entityId)).join(', ')}
               </p>
               <Button
@@ -2355,18 +2342,18 @@ export function StoryboardWorkspace({ initialStoryboardId }: { initialStoryboard
                 data-testid="restyle-refs"
               >
                 {restyling && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
-                Re-render {refsInOtherStyle.length === 1 ? 'it' : `these ${refsInOtherStyle.length}`} in this style, same subject
+                Redo {refsInOtherStyle.length === 1 ? 'it' : `these ${refsInOtherStyle.length}`} in this style
               </Button>
-              <p className="text-[11px] text-amber-800/80">
-                Two new versions each, charged as usual. They arrive as candidates to approve; nothing changes until you pick one.
+              <p className="text-xs font-medium text-amber-950/70">
+                Same person or place, new look. You get two options each to choose from, at the usual cost.
               </p>
             </div>
           )}
           {totalEntities === 0 && state.phase !== 'generating_refs' && (
-            <div className="flex flex-col items-center justify-center py-16 text-stone-400 space-y-3">
-              <ImageIcon className="h-8 w-8" />
-              <p className="text-sm">No reference stills yet.</p>
-              <p className="text-xs text-center">Choose your settings above, then click Generate reference stills.</p>
+            <div className="flex flex-col items-center justify-center py-20 text-center space-y-2 animate-rise">
+              <ImageIcon className="h-8 w-8 text-stone-300" strokeWidth={1.8} />
+              <p className="text-lg font-extrabold tracking-tight text-stone-950">No stills yet</p>
+              <p className="text-sm text-stone-500">Pick a look above, then make the stills.</p>
             </div>
           )}
           <EntitySection
@@ -2442,10 +2429,10 @@ export function StoryboardWorkspace({ initialStoryboardId }: { initialStoryboard
                 <a
                   href={`/api/storyboard/${state.id}/download-zip`}
                   download
-                  className="flex items-center gap-1.5 text-xs text-stone-600 border border-stone-200 rounded-lg px-3 py-1.5 hover:bg-white/70 transition-colors bg-white/40"
+                  className="flex items-center gap-1.5 rounded-full border border-stone-200 bg-white px-3.5 h-8 text-[13px] font-bold text-stone-900 hover:border-stone-950 transition-[border-color,background-color,color,transform] duration-200 active:scale-[0.97]"
                 >
                   <Download className="h-3.5 w-3.5" />
-                  Download ZIP
+                  Download all
                 </a>
               )}
               {/* Camera arrows toggle — sketch mode only */}
@@ -2453,37 +2440,38 @@ export function StoryboardWorkspace({ initialStoryboardId }: { initialStoryboard
                 <button
                   type="button"
                   onClick={() => setShowArrows((v) => !v)}
-                  className={`flex items-center gap-1.5 text-xs border rounded-lg px-3 py-1.5 transition-colors ${
+                  className={`flex items-center gap-1.5 rounded-full border px-3.5 h-8 text-[13px] font-bold transition-[border-color,background-color,color,transform] duration-200 active:scale-[0.97] ${
                     showArrows
-                      ? 'bg-stone-900 text-white border-stone-900'
-                      : 'text-stone-600 border-stone-200 hover:bg-white/70 bg-white/40'
+                      ? 'bg-stone-950 text-white border-stone-950'
+                      : 'text-stone-900 border-stone-200 hover:border-stone-950 bg-white'
                   }`}
-                  title="Toggle camera movement arrows"
+                  title="Show how the camera moves in each frame"
                 >
                   <Film className="h-3.5 w-3.5" />
-                  Arrows
+                  Camera moves
                 </button>
               )}
               {'id' in state && staleShotNumbers.length > 0 && !shotsGenerating && (
                 <button
                   type="button"
                   onClick={() => { if ('id' in state) void startShotGeneration(state.id, staleShotNumbers); }}
-                  className="flex items-center gap-1.5 text-xs text-amber-800 border border-amber-300 bg-amber-50 rounded-lg px-3 py-1.5 hover:bg-amber-100 transition-colors"
-                  title="These frames were rendered before a reference, prompt or style changed. Re-rendering uses credits; the current renders stay in each frame's history."
+                  className="flex items-center gap-1.5 rounded-full bg-amber-200 px-3.5 h-8 text-[13px] font-bold text-amber-950 hover:bg-amber-300 transition-[background-color,transform] duration-200 active:scale-[0.97]"
+                  title="Something these frames depend on has changed since they were made. Refreshing uses credits, and the current versions stay in each frame's history."
+                  data-testid="refresh-stale"
                 >
                   <RefreshCw className="h-3.5 w-3.5" />
-                  {staleShotNumbers.length} frame{staleShotNumbers.length === 1 ? '' : 's'} out of date — re-render
+                  Refresh {staleShotNumbers.length} frame{staleShotNumbers.length === 1 ? '' : 's'}
                 </button>
               )}
               {continuitySummary && !continuityChecking && (
-                <span className={`text-xs ${continuityIssues.length === 0 ? 'text-green-700' : 'text-amber-700'}`}>
+                <span className={`text-[13px] font-bold ${continuityIssues.length === 0 ? 'text-emerald-700' : 'text-amber-800'}`}>
                   {continuitySummary}
                 </span>
               )}
               {continuityIssues.length > 0 && (
                 <button
                   onClick={() => { setContinuityIssues([]); setContinuitySummary(null); }}
-                  className="text-xs text-stone-400 hover:text-stone-600"
+                  className="text-[13px] font-bold text-stone-500 hover:text-stone-950 transition-colors"
                 >
                   Clear
                 </button>
@@ -2492,9 +2480,10 @@ export function StoryboardWorkspace({ initialStoryboardId }: { initialStoryboard
           )}
 
           {shotsTotal === 0 && !shotsGenerating && (
-            <div className="flex flex-col items-center justify-center py-16 text-stone-400 space-y-3">
-              <Film className="h-8 w-8" />
-              <p className="text-sm">No boards generated yet.</p>
+            <div className="flex flex-col items-center justify-center py-20 text-center space-y-2 animate-rise">
+              <Film className="h-8 w-8 text-stone-300" strokeWidth={1.8} />
+              <p className="text-lg font-extrabold tracking-tight text-stone-950">No frames yet</p>
+              <p className="text-sm text-stone-500">Approve your stills, then render the board.</p>
             </div>
           )}
           {/* eslint-disable-next-line @typescript-eslint/no-explicit-any */}
@@ -2525,7 +2514,7 @@ export function StoryboardWorkspace({ initialStoryboardId }: { initialStoryboard
                     }}
                   />
                 )}
-                <div className={`glass rounded-xl overflow-hidden relative group/card transition-opacity ${draggingIdx === shotIdx ? 'opacity-40' : ''}`}>
+                <div className={`glass lift rounded-3xl overflow-hidden relative group/card transition-opacity ${draggingIdx === shotIdx ? 'opacity-40' : ''}`}>
                 {/* Image area — relative so overlays can be absolutely positioned */}
                 <div className="relative">
                   {/* Drag handle — reorder by dragging into a zone */}
@@ -2534,7 +2523,7 @@ export function StoryboardWorkspace({ initialStoryboardId }: { initialStoryboard
                       draggable
                       onDragStart={(e) => { setDraggingIdx(shotIdx); e.dataTransfer.effectAllowed = 'move'; }}
                       onDragEnd={() => { setDraggingIdx(null); setDragOverZone(null); }}
-                      className="absolute top-2 left-2 z-10 h-7 w-7 flex items-center justify-center rounded-full bg-white/80 shadow-sm cursor-grab active:cursor-grabbing opacity-0 group-hover/card:opacity-100 transition-opacity"
+                      className="absolute top-3 left-3 z-10 h-8 w-8 flex items-center justify-center rounded-full bg-white/90 backdrop-blur shadow-sm cursor-grab active:cursor-grabbing opacity-0 group-hover/card:opacity-100 transition-opacity"
                       title="Drag to reorder"
                     >
                       <GripVertical className="h-3.5 w-3.5 text-stone-600" />
@@ -2543,22 +2532,22 @@ export function StoryboardWorkspace({ initialStoryboardId }: { initialStoryboard
                   {/* Delete frame — two-step, confirm replaces the card overlay */}
                   {'id' in state && !shotsGenerating && (state.parsedJson as { shots?: unknown[] })?.shots
                     && ((state.parsedJson as { shots: unknown[] }).shots.length > 1) && (
-                    <div className="absolute top-2 left-11 z-10">
+                    <div className="absolute top-3 left-[52px] z-10">
                       {pendingDelete === (shot.shot_number as number) ? (
-                        <div className="flex items-center gap-1 rounded-full bg-white/95 shadow-sm pl-2.5 pr-1 py-1">
-                          <span className="text-[11px] text-stone-700 whitespace-nowrap">Delete frame?</span>
+                        <div className="flex items-center gap-1 rounded-full bg-white shadow-md pl-3 pr-1 h-8 animate-pop">
+                          <span className="text-xs font-bold text-stone-900 whitespace-nowrap">Delete this frame?</span>
                           <button
                             type="button"
                             onClick={() => { void deleteShot(state.id, shot.shot_number as number); }}
-                            className="h-5 px-1.5 rounded text-[11px] font-medium text-red-600 hover:bg-red-50 transition-colors"
+                            className="h-6 px-2 rounded-full text-xs font-bold text-red-600 hover:bg-red-50 transition-colors"
                           >
                             Delete
                           </button>
                           <button
                             type="button"
                             onClick={() => setPendingDelete(null)}
-                            className="h-5 w-5 flex items-center justify-center rounded hover:bg-stone-100 transition-colors"
-                            title="Keep"
+                            className="h-6 w-6 flex items-center justify-center rounded-full hover:bg-stone-100 transition-colors"
+                            title="Keep it"
                           >
                             <X className="h-3 w-3 text-stone-500" />
                           </button>
@@ -2567,7 +2556,7 @@ export function StoryboardWorkspace({ initialStoryboardId }: { initialStoryboard
                         <button
                           type="button"
                           onClick={() => setPendingDelete(shot.shot_number as number)}
-                          className="h-7 w-7 flex items-center justify-center rounded-full bg-white/80 shadow-sm opacity-0 group-hover/card:opacity-100 transition-opacity hover:text-red-600"
+                          className="h-8 w-8 flex items-center justify-center rounded-full bg-white/90 backdrop-blur shadow-sm opacity-0 group-hover/card:opacity-100 focus-visible:opacity-100 transition-opacity hover:text-red-600"
                           title="Delete this frame"
                         >
                           <Trash2 className="h-3.5 w-3.5 text-stone-600 hover:text-red-600" />
@@ -2582,23 +2571,27 @@ export function StoryboardWorkspace({ initialStoryboardId }: { initialStoryboard
                       alt={`Shot ${n} — ${shot.descriptor as string}`}
                       loading="lazy"
                       decoding="async"
-                      className="w-full object-cover"
+                      key={displayUrl}
+                      className="w-full object-cover animate-develop"
                       style={{ aspectRatio: frameAspect }}
                     />
                   ) : (
-                    <div className="w-full bg-stone-100 flex items-center justify-center" style={{ aspectRatio: frameAspect }}>
+                    <div
+                      className={`w-full flex items-center justify-center ${frame?.status === 'generating' ? 'bg-stone-200 sheen' : 'bg-stone-100'}`}
+                      style={{ aspectRatio: frameAspect }}
+                    >
                       {frame?.status === 'generating' ? (
-                        <div className="flex items-center gap-2 text-stone-400 text-xs">
+                        <div className="flex items-center gap-2 text-stone-700 text-sm font-bold">
                           <Loader2 className="h-4 w-4 animate-spin" />
-                          Generating…
+                          Rendering
                         </div>
                       ) : frame?.status === 'error' ? (
-                        <div className="flex items-center gap-2 text-red-400 text-xs px-4 text-center">
+                        <div className="flex items-center gap-2 text-red-700 text-sm font-semibold px-6 text-center">
                           <AlertTriangle className="h-4 w-4 flex-shrink-0" />
-                          {frame.error ?? 'Generation failed'}
+                          {frame.error ?? 'This one didn’t render. Try it again.'}
                         </div>
                       ) : (
-                        <div className="text-stone-300 text-xs">Pending</div>
+                        <div className="text-stone-400 text-sm font-bold">Up next</div>
                       )}
                     </div>
                   )}
@@ -2609,34 +2602,35 @@ export function StoryboardWorkspace({ initialStoryboardId }: { initialStoryboard
                   {/* Out-of-date marker — the board changed after this frame was rendered */}
                   {frame?.status === 'done' && staleByShot[n] && histIdx === 0 && (
                     <div
-                      className="absolute bottom-2 right-2 flex items-center gap-1 rounded-full bg-amber-500/95 text-white text-[11px] font-medium px-2 py-1 shadow-sm"
+                      className="absolute bottom-3 right-3 flex items-center gap-1.5 rounded-full bg-amber-300 text-amber-950 text-xs font-bold px-3 h-7 shadow-sm animate-pop"
                       title={staleByShot[n]!.map((r) => describeStaleReason(r, entityDisplayName)).join('\n')}
+                      data-testid="stale-badge"
                     >
-                      <AlertTriangle className="h-3 w-3" />
-                      Out of date
+                      <RefreshCw className="h-3 w-3" />
+                      Needs a refresh
                     </div>
                   )}
                   {/* Version history nav — shown when there are older renders */}
                   {hasHistory && frame?.status === 'done' && (
-                    <div className="absolute bottom-2 left-2 flex items-center gap-1 bg-black/70 backdrop-blur-sm rounded-full px-2 py-1">
+                    <div className="absolute bottom-3 left-3 flex items-center gap-1 bg-black/75 backdrop-blur-sm rounded-full px-2 h-7">
                       <button
                         type="button"
                         onClick={() => setShotHistoryIndex((prev) => ({ ...prev, [n]: Math.min((prev[n] ?? 0) + 1, allUrls.length - 1) }))}
                         disabled={(shotHistoryIndex[n] ?? 0) >= allUrls.length - 1}
                         className="text-white disabled:opacity-30 hover:text-stone-200 transition-colors"
-                        title="Older render"
+                        title="Older version"
                       >
                         <ChevronLeft className="h-3.5 w-3.5" />
                       </button>
-                      <span className="text-white text-xs font-mono tabular-nums">
-                        {histIdx === 0 ? 'latest' : `−${histIdx}`}
+                      <span className="num text-white text-xs font-bold px-0.5">
+                        {histIdx === 0 ? 'Latest' : `${histIdx} back`}
                       </span>
                       <button
                         type="button"
                         onClick={() => setShotHistoryIndex((prev) => ({ ...prev, [n]: Math.max((prev[n] ?? 0) - 1, 0) }))}
                         disabled={(shotHistoryIndex[n] ?? 0) === 0}
                         className="text-white disabled:opacity-30 hover:text-stone-200 transition-colors"
-                        title="Newer render"
+                        title="Newer version"
                       >
                         <ChevronRightIcon className="h-3.5 w-3.5" />
                       </button>
@@ -2644,7 +2638,7 @@ export function StoryboardWorkspace({ initialStoryboardId }: { initialStoryboard
                   )}
                   {/* Regen button — only show once there is a frame (done or error) */}
                   {'id' in state && (frame?.status === 'done' || frame?.status === 'error') && (
-                    <div className="absolute top-2 right-2">
+                    <div className="absolute top-3 right-3">
                       <FrameEditor
                         storyboardId={state.id}
                         shot={shot as unknown as ParsedStoryboard['shots'][number]}
@@ -2680,14 +2674,14 @@ export function StoryboardWorkspace({ initialStoryboardId }: { initialStoryboard
                   {continuityIssues.filter((i) => i.shot_number === (shot.shot_number as number)).map((issue, idx) => (
                     <div
                       key={idx}
-                      className="absolute bottom-2 left-2 right-12 rounded-lg bg-white px-2.5 py-1.5 text-xs flex items-center gap-2 shadow-md"
+                      className="absolute bottom-3 left-3 right-14 rounded-2xl bg-white px-3 py-2 text-[13px] font-medium flex items-center gap-2 shadow-lg animate-rise"
                     >
                       <AlertTriangle className="h-3 w-3 flex-shrink-0 text-amber-500" />
                       <span className="flex-1 leading-tight text-stone-800">{issue.description}</span>
                       {'id' in state && (
                         <button
                           type="button"
-                          title="Regenerate using this fix"
+                          title="Fix it and re-render"
                           disabled={continuityFixing.has(shot.shot_number as number)}
                           onClick={async () => {
                             const sn = shot.shot_number as number;
@@ -2712,7 +2706,7 @@ export function StoryboardWorkspace({ initialStoryboardId }: { initialStoryboard
                             } catch { /* ignore */ }
                             setContinuityFixing((prev) => { const s = new Set(prev); s.delete(sn); return s; });
                           }}
-                          className="flex-shrink-0 h-5 w-5 flex items-center justify-center rounded hover:bg-stone-100 transition-colors disabled:opacity-40"
+                          className="flex-shrink-0 h-6 w-6 flex items-center justify-center rounded-full hover:bg-stone-100 transition-colors disabled:opacity-40"
                         >
                           {continuityFixing.has(shot.shot_number as number)
                             ? <Loader2 className="h-3.5 w-3.5 animate-spin text-stone-500" />
@@ -2733,44 +2727,44 @@ export function StoryboardWorkspace({ initialStoryboardId }: { initialStoryboard
                             return true;
                           }));
                         }}
-                        className="flex-shrink-0 h-5 w-5 flex items-center justify-center rounded hover:bg-stone-100 transition-colors"
+                        className="flex-shrink-0 h-6 w-6 flex items-center justify-center rounded-full hover:bg-stone-100 transition-colors"
                       >
-                        <X className="h-3.5 w-3.5 text-stone-400" />
+                        <X className="h-3.5 w-3.5 text-stone-500" />
                       </button>
                     </div>
                   ))}
                 </div>
                 {/* Metadata */}
-                <div className="p-4 space-y-1.5">
+                <div className="p-5 sm:p-6 flex gap-5">
+                  <span className="slate text-5xl sm:text-6xl text-stone-950 flex-shrink-0 w-[1.3em]" aria-label={`Shot ${n}`}>
+                    {(shot.shot_label as string | undefined) ?? String(shot.shot_number as number).padStart(2, '0')}
+                  </span>
+                  <div className="min-w-0 flex-1 space-y-1.5">
+                  <h3 className="text-lg font-extrabold tracking-tight text-stone-950 leading-snug">{shot.descriptor as string}</h3>
+                  <p className="text-sm text-stone-600 leading-relaxed">{shot.function as string}</p>
+                  <p className="num text-xs font-bold text-stone-500 pt-0.5" title={shot.grammar?.scale as string}>
+                    {[
+                      scaleName(shot.grammar?.scale as string | undefined),
+                      shot.grammar?.lens as string | undefined,
+                      shot.duration?.veo ? `${shot.duration.veo as number}s` : undefined,
+                    ].filter(Boolean).join(' · ')}
+                  </p>
                   {/* What the shot list says about the cuts either side — a prompt to look, not a verdict */}
                   {(cutNotesByShot[n] ?? []).map((note, i) => (
-                    <p key={i} className="flex items-start gap-1.5 text-[11px] text-amber-800" title={note.text} data-testid="card-cut-note">
-                      <AlertTriangle className="h-3 w-3 flex-shrink-0 mt-0.5" />
+                    <p key={i} className="flex items-start gap-1.5 text-xs font-bold text-amber-800" title={note.text} data-testid="card-cut-note">
+                      <AlertTriangle className="h-3.5 w-3.5 flex-shrink-0 mt-px" />
                       {note.short}
                     </p>
                   ))}
-                  <div className="flex items-baseline gap-2.5">
-                    <span className="text-[11px] font-mono font-semibold text-stone-400 tabular-nums w-7 flex-shrink-0">
-                      {(shot.shot_label as string | undefined) ?? String(shot.shot_number as number).padStart(2, '0')}
-                    </span>
-                    <span className="text-sm font-semibold text-stone-900 leading-snug">{shot.descriptor as string}</span>
-                  </div>
-                  <p className="text-[13px] text-stone-600 leading-relaxed pl-[38px]">{shot.function as string}</p>
-                  <div className="flex items-center gap-1.5 pl-[38px] pt-1 flex-wrap">
-                    <span className="text-[11px] font-mono uppercase tracking-wide text-stone-600 bg-stone-100 rounded-md px-1.5 py-0.5">{shot.grammar?.scale as string}</span>
-                    <span className="text-[11px] font-mono text-stone-600 bg-stone-100 rounded-md px-1.5 py-0.5">{shot.grammar?.lens as string}</span>
-                    <span className="text-[11px] font-mono text-stone-600 bg-stone-100 rounded-md px-1.5 py-0.5">{shot.duration?.veo as number}s</span>
-                  </div>
                   {(shot.dialogue_vo || editingVoShot === (shot.shot_number as number)) && (
-                    <div className="pl-[38px] pt-1 group/vo flex items-start gap-1.5">
-                      {editingVoShot === (shot.shot_number as number) ? (
+                    <div className="pt-1.5 group/vo flex items-start gap-1.5">                      {editingVoShot === (shot.shot_number as number) ? (
                         <>
                           <textarea
                             autoFocus
                             rows={2}
                             value={voEditText}
                             onChange={(e) => setVoEditText(e.target.value)}
-                            className="flex-1 text-xs rounded border border-stone-300 bg-white px-2 py-1 resize-none focus:outline-none focus:ring-1 focus:ring-stone-400 text-stone-800"
+                            className="flex-1 text-sm rounded-xl border border-stone-200 bg-white px-3 py-2 resize-none focus:outline-none focus:border-stone-950 transition-colors text-stone-900"
                           />
                           <div className="flex flex-col gap-1 flex-shrink-0 pt-0.5">
                             <button
@@ -2793,14 +2787,14 @@ export function StoryboardWorkspace({ initialStoryboardId }: { initialStoryboard
                                 });
                                 setEditingVoShot(null);
                               }}
-                              className="text-xs px-1.5 py-0.5 rounded bg-stone-900 text-white hover:bg-stone-700 transition-colors"
+                              className="text-xs font-bold px-3 h-7 rounded-full bg-stone-950 text-white hover:bg-stone-700 transition-colors"
                             >
                               Save
                             </button>
                             <button
                               type="button"
                               onClick={() => setEditingVoShot(null)}
-                              className="text-xs px-1.5 py-0.5 rounded border border-stone-200 text-stone-500 hover:text-stone-900 transition-colors"
+                              className="text-xs font-bold px-3 h-7 rounded-full border border-stone-200 text-stone-600 hover:border-stone-950 hover:text-stone-950 transition-colors"
                             >
                               Cancel
                             </button>
@@ -2808,10 +2802,10 @@ export function StoryboardWorkspace({ initialStoryboardId }: { initialStoryboard
                         </>
                       ) : (
                         <>
-                          <p className="flex-1 text-[13px] text-stone-700 italic leading-relaxed">&ldquo;{shot.dialogue_vo as string}&rdquo;</p>
+                          <p className="flex-1 accent-serif text-lg text-stone-800 leading-snug">&ldquo;{shot.dialogue_vo as string}&rdquo;</p>
                           <button
                             type="button"
-                            title="Edit VO / dialogue"
+                            title="Edit the line"
                             onClick={() => {
                               setVoEditText((shot.dialogue_vo as string) ?? '');
                               setEditingVoShot(shot.shot_number as number);
@@ -2824,6 +2818,7 @@ export function StoryboardWorkspace({ initialStoryboardId }: { initialStoryboard
                       )}
                     </div>
                   )}
+                  </div>
                 </div>
                 </div>
               </div>
@@ -2832,7 +2827,7 @@ export function StoryboardWorkspace({ initialStoryboardId }: { initialStoryboard
 
           {/* End card — the board's closing frame, if one has been built */}
           {endCard?.composited_url && (
-            <div className="glass rounded-xl overflow-hidden">
+            <div className="glass lift rounded-3xl overflow-hidden">
               {/* eslint-disable-next-line @next/next/no-img-element */}
               <img
                 src={endCard.composited_url}
@@ -2841,10 +2836,10 @@ export function StoryboardWorkspace({ initialStoryboardId }: { initialStoryboard
                 decoding="async"
                 className="w-full aspect-video object-cover"
               />
-              <div className="px-4 py-2.5 flex items-center justify-between">
-                <p className="text-xs text-stone-500">End card</p>
+              <div className="px-6 py-4 flex items-baseline justify-between">
+                <p className="eyebrow">End card</p>
                 {endCard.endline && (
-                  <p className="text-xs text-stone-400 italic truncate ml-3">{endCard.endline}</p>
+                  <p className="accent-serif text-lg text-stone-800 truncate ml-3">{endCard.endline}</p>
                 )}
               </div>
             </div>
@@ -2874,10 +2869,10 @@ export function StoryboardWorkspace({ initialStoryboardId }: { initialStoryboard
                 <button
                   type="button"
                   onClick={() => setInsertAt((state.parsedJson?.shots ?? []).length + 1)}
-                  className="flex items-center gap-1.5 text-xs text-stone-500 hover:text-stone-900 border border-dashed border-stone-300 hover:border-stone-500 rounded-full px-4 py-2 transition-colors bg-white"
+                  className="flex items-center gap-1.5 text-[13px] font-bold text-stone-600 hover:text-stone-950 border border-dashed border-stone-300 hover:border-stone-950 rounded-full px-5 h-10 transition-[border-color,color,transform] duration-200 active:scale-[0.97] bg-white"
                 >
-                  <Plus className="h-3.5 w-3.5" />
-                  Add frame at end
+                  <Plus className="h-4 w-4" />
+                  Add a frame
                 </button>
               )}
             </div>
@@ -2886,7 +2881,7 @@ export function StoryboardWorkspace({ initialStoryboardId }: { initialStoryboard
           {/* End-card controls sit at the foot of the board — it's the closing
               frame, so it belongs after the frames, not up in generation setup. */}
           {'id' in state && 'parsedJson' in state && !shotsGenerating && shotsTotal > 0 && (
-            <div className="glass rounded-2xl p-6 mt-2">
+            <div className="glass rounded-3xl p-6 mt-2">
               <EndCardPanel
                 storyboardId={state.id}
                 lastFrameUrl={(() => {
@@ -2970,46 +2965,44 @@ export function StoryboardWorkspace({ initialStoryboardId }: { initialStoryboard
       {/* How It Works modal */}
       {showHowItWorks && (
         <div
-          className="fixed inset-0 z-50 flex items-center justify-center p-6"
-          style={{ background: 'rgba(0,0,0,0.55)' }}
+          className="fixed inset-0 z-50 flex items-center justify-center p-6 bg-black/50 backdrop-blur-sm animate-fade"
           onClick={() => setShowHowItWorks(false)}
         >
           <div
-            className="bg-[var(--paper)] max-w-lg w-full"
-            style={{ border: '1px solid var(--ink)' }}
+            className="bg-white max-w-lg w-full rounded-3xl shadow-2xl animate-pop"
             onClick={(e) => e.stopPropagation()}
           >
-            {/* Header */}
-            <div className="flex items-center justify-between px-8 py-5" style={{ borderBottom: '1px solid var(--ink)' }}>
-              <span style={{ fontFamily: "'JetBrains Mono', monospace", fontSize: 10, letterSpacing: '0.22em', textTransform: 'uppercase', color: 'var(--ink)' }}>
-                How it works
-              </span>
-              <button onClick={() => setShowHowItWorks(false)} style={{ background: 'none', border: 'none', cursor: 'pointer', color: 'var(--ink-dim)', fontSize: 18, lineHeight: 1 }}>✕</button>
+            <div className="flex items-center justify-between px-8 pt-7">
+              <h2 className="display text-3xl text-stone-950">Four steps to a <span className="accent-serif">board.</span></h2>
+              <button
+                onClick={() => setShowHowItWorks(false)}
+                aria-label="Close"
+                className="h-9 w-9 flex items-center justify-center rounded-full text-stone-500 hover:bg-stone-900/[0.06] hover:text-stone-950 transition-colors"
+              >
+                <X className="h-4 w-4" />
+              </button>
             </div>
-            {/* Steps */}
-            <div className="px-8 py-6 space-y-6">
+            <div className="px-8 py-7 space-y-6 stagger">
               {([
-                { icon: '01', title: 'Paste your script', body: 'Drop in a screenplay, treatment, or rough beat list. Loomer reads it as a director would.' },
-                { icon: '02', title: 'Review the shot list', body: 'The storyboard skill breaks your story into a precise shot list — scale, lens, movement, and continuity all accounted for.' },
-                { icon: '03', title: 'Approve reference stills', body: 'Gemini generates candidate stills for each character, location, and prop. Pick the ones that match your vision, or fine-tune with director\'s notes.' },
-                { icon: '04', title: 'Generate key frames', body: 'With references locked in, Loomer renders a cinematic key frame for every shot — ready to download as a ZIP or export as a polished PDF contact sheet.' },
+                { icon: '1', title: 'Paste your script', body: 'A screenplay, a treatment or a few rough beats. Anything works.' },
+                { icon: '2', title: 'Check the shot list', body: 'Every shot in order: framing, lens, movement and who’s in it.' },
+                { icon: '3', title: 'Pick your cast', body: 'Choose a still for each character, place and prop. Tweak any of them with a note.' },
+                { icon: '4', title: 'Render the board', body: 'One frame per shot. Share it, export a PDF or play it as an animatic.' },
               ] as const).map((step) => (
                 <div key={step.icon} className="flex gap-5 items-start">
-                  <span style={{ fontFamily: "'JetBrains Mono', monospace", fontSize: 11, fontWeight: 700, letterSpacing: '0.1em', color: 'var(--ink-ghost)', flexShrink: 0, paddingTop: 2 }}>{step.icon}</span>
-                  <div>
-                    <p style={{ fontFamily: "'Instrument Serif', Georgia, serif", fontSize: 16, color: 'var(--ink)', marginBottom: 4 }}>{step.title}</p>
-                    <p style={{ fontFamily: "'Newsreader', Georgia, serif", fontSize: 13, lineHeight: 1.55, color: 'var(--ink-dim)' }}>{step.body}</p>
+                  <span className="slate text-5xl text-stone-950 w-9 flex-shrink-0">{step.icon}</span>
+                  <div className="pt-0.5">
+                    <p className="text-base font-extrabold tracking-tight text-stone-950">{step.title}</p>
+                    <p className="text-sm text-stone-600 leading-relaxed mt-0.5">{step.body}</p>
                   </div>
                 </div>
               ))}
             </div>
-            <div className="px-8 pb-6">
-              <button
-                onClick={() => setShowHowItWorks(false)}
-                style={{ background: '#111', color: '#fff', fontFamily: "'JetBrains Mono', monospace", fontSize: 10, letterSpacing: '0.18em', textTransform: 'uppercase', border: 'none', padding: '10px 20px', cursor: 'pointer', width: '100%' }}
-              >
-                Got it — let&apos;s make a storyboard
-              </button>
+            <div className="px-8 pb-8">
+              <Button size="lg" className="w-full" onClick={() => setShowHowItWorks(false)}>
+                Let&rsquo;s make one
+                <ChevronRight className="h-4 w-4" />
+              </Button>
             </div>
           </div>
         </div>
@@ -3072,7 +3065,7 @@ function EntityCard({
       });
       if (!res.ok) {
         const err = await res.json() as { error?: string };
-        throw new Error(err.error ?? 'Fine-tune failed');
+        throw new Error(err.error ?? 'Couldn’t redo that one. Try again.');
       }
       const data = await res.json() as { candidates: string[] };
       onFineTuned(entity.id, data.candidates);
@@ -3090,16 +3083,16 @@ function EntityCard({
   const candidates = still?.candidates ?? [];
 
   return (
-    <div className="glass rounded-xl p-4 space-y-3">
-      <div className="flex items-center justify-between">
-        <div className="flex items-center gap-2 min-w-0">
-          <span className="text-sm font-medium text-stone-900">{entity.name}</span>
-          <span className="text-xs font-mono text-stone-400 truncate">{entity.id}</span>
+    <div className="glass rounded-3xl p-5 space-y-4" data-entity-card={entity.id}>
+      <div className="flex items-center justify-between gap-3">
+        <div className="flex items-baseline gap-2.5 min-w-0">
+          <span className="text-lg font-extrabold tracking-tight text-stone-950 truncate">{entity.name}</span>
+          <span className="text-[11px] font-mono text-stone-400 truncate">{entity.id}</span>
         </div>
         <div className="flex items-center gap-2 flex-shrink-0">
           {still?.selected && (
-            <div className="flex items-center gap-1 text-xs text-green-700">
-              <CheckCircle2 className="h-3.5 w-3.5" />
+            <div className="flex items-center gap-1 text-[13px] font-bold text-emerald-700 animate-pop">
+              <Check className="h-3.5 w-3.5" strokeWidth={3.5} />
               Approved
             </div>
           )}
@@ -3115,20 +3108,20 @@ function EntityCard({
               <button
                 onClick={() => { setFineTuneOpen((v) => !v); setFineTuneError(null); }}
                 disabled={fineTuning}
-                className="flex items-center gap-1 text-xs text-stone-500 hover:text-stone-900 transition-colors disabled:opacity-50"
-                title="Fine-tune with director's notes"
+                className="flex items-center gap-1.5 text-[13px] font-bold text-stone-600 hover:text-stone-950 transition-colors disabled:opacity-50"
+                title="Change it with a note"
               >
-                <Pencil className="h-3 w-3" />
-                Fine-tune
+                <Pencil className="h-3.5 w-3.5" />
+                Tweak
               </button>
               <button
                 onClick={() => fileInputRef.current?.click()}
                 disabled={uploading}
-                className="flex items-center gap-1 text-xs text-stone-500 hover:text-stone-900 transition-colors disabled:opacity-50"
-                title="Upload your own reference image"
+                className="flex items-center gap-1.5 text-[13px] font-bold text-stone-600 hover:text-stone-950 transition-colors disabled:opacity-50"
+                title="Use a picture of your own"
               >
-                {uploading ? <Loader2 className="h-3 w-3 animate-spin" /> : <ImageIcon className="h-3 w-3" />}
-                Upload
+                {uploading ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Upload className="h-3.5 w-3.5" />}
+                Use my own
               </button>
             </>
           )}
@@ -3137,95 +3130,89 @@ function EntityCard({
 
       {/* Fine-tune inline form */}
       {fineTuneOpen && (
-        <div className="rounded-lg bg-stone-50 border border-stone-200 p-3 space-y-2">
+        <div className="rounded-2xl bg-stone-900/[0.04] p-3 space-y-2 animate-rise">
           <textarea
             rows={2}
             value={fineTuneNotes}
             onChange={(e) => setFineTuneNotes(e.target.value)}
-            placeholder="e.g. make the jacket leather, shorter hair, add a beard…"
-            className="w-full text-xs rounded-md border border-stone-200 bg-white px-2.5 py-1.5 resize-none focus:outline-none focus:ring-1 focus:ring-stone-400 text-stone-800 placeholder:text-stone-400"
+            placeholder="Leather jacket, shorter hair, add a beard…"
+            className="w-full text-sm rounded-xl border border-stone-200 bg-white px-3 py-2 resize-none focus:outline-none focus:border-stone-950 transition-colors text-stone-900 placeholder:text-stone-400"
             disabled={fineTuning}
           />
           {fineTuneError && (
-            <p className="text-xs text-red-600 flex items-center gap-1">
-              <AlertTriangle className="h-3 w-3 flex-shrink-0" />
+            <p className="text-[13px] font-semibold text-red-700 flex items-center gap-1.5">
+              <AlertTriangle className="h-3.5 w-3.5 flex-shrink-0" />
               {fineTuneError}
             </p>
           )}
           <button
             onClick={() => void handleFineTune()}
             disabled={fineTuning || !fineTuneNotes.trim()}
-            className="flex items-center gap-1.5 text-xs font-medium text-white bg-stone-800 rounded-md px-2.5 py-1.5 hover:bg-stone-900 transition-colors disabled:opacity-50"
+            className="flex items-center gap-1.5 text-[13px] font-bold text-white bg-stone-950 rounded-full px-4 h-8 hover:bg-stone-700 transition-[background-color,transform] duration-200 active:scale-[0.97] disabled:opacity-40"
           >
-            {fineTuning ? <Loader2 className="h-3 w-3 animate-spin" /> : <Pencil className="h-3 w-3" />}
-            {fineTuning ? 'Regenerating…' : 'Regenerate with notes'}
+            {fineTuning && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
+            {fineTuning ? 'Redoing…' : 'Redo with this note'}
           </button>
         </div>
       )}
 
       {!still && (
-        <p className="text-xs text-stone-400 flex items-center gap-2 py-1">
-          <span className="h-2 w-2 rounded-full bg-stone-200 flex-shrink-0" />
-          Pending generation
-        </p>
+        <p className="text-[13px] font-semibold text-stone-400 py-1">Not made yet</p>
       )}
 
       {isGenerating && candidates.length === 0 && (
-        <p className="text-xs text-stone-500 flex items-center gap-2 py-1">
-          <Loader2 className="h-3 w-3 animate-spin flex-shrink-0" />
-          Generating…
+        <p className="text-[13px] font-bold text-stone-900 flex items-center gap-2 py-1">
+          <Loader2 className="h-3.5 w-3.5 animate-spin flex-shrink-0" />
+          Making a few options
         </p>
       )}
 
       {hasError && (
-        <div className="rounded-lg bg-red-50 border border-red-100 p-3 space-y-2">
-          <div className="text-xs text-red-700 flex items-start gap-2">
-            <AlertTriangle className="h-3 w-3 flex-shrink-0 mt-0.5" />
-            <span>{still.error ?? 'Generation failed'}</span>
+        <div className="rounded-2xl bg-red-50 p-4 space-y-3">
+          <div className="text-[13px] font-semibold text-red-800 flex items-start gap-2">
+            <AlertTriangle className="h-3.5 w-3.5 flex-shrink-0 mt-0.5" />
+            <span>{still.error ?? 'We couldn’t make this one.'}</span>
           </div>
           <button
             onClick={() => fileInputRef.current?.click()}
             disabled={uploading}
-            className="flex items-center gap-1.5 text-xs font-medium text-stone-700 bg-white border border-stone-200 rounded-md px-2.5 py-1.5 hover:bg-stone-50 transition-colors disabled:opacity-50"
+            className="flex items-center gap-1.5 text-[13px] font-bold text-stone-900 bg-white border border-stone-200 rounded-full px-4 h-8 hover:border-stone-950 transition-colors disabled:opacity-50"
           >
-            {uploading ? <Loader2 className="h-3 w-3 animate-spin" /> : <ImageIcon className="h-3 w-3" />}
-            {uploading ? 'Uploading…' : 'Upload your own reference'}
+            {uploading ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Upload className="h-3.5 w-3.5" />}
+            {uploading ? 'Uploading…' : 'Use my own picture'}
           </button>
         </div>
       )}
 
       {candidates.length > 0 && (
         <div className="space-y-2">
-          <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+          <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
             {candidates.map((url, i) => {
               const isSelected = still?.selected === url;
               return (
                 <button
                   key={url}
                   onClick={() => onApprove(entity.id, url)}
-                  className={`relative group rounded-lg overflow-hidden aspect-square border-2 transition-all ${
+                  aria-pressed={isSelected}
+                  className={`relative group rounded-2xl overflow-hidden aspect-square transition-[box-shadow,transform,opacity] duration-300 ease-out active:scale-[0.97] ${
                     isSelected
-                      ? 'border-stone-900 ring-2 ring-stone-900/20'
-                      : 'border-transparent hover:border-stone-300'
+                      ? 'shadow-[0_0_0_3px_#0b0b0c]'
+                      : still?.selected ? 'opacity-70 hover:opacity-100' : ''
                   }`}
                 >
                   {/* eslint-disable-next-line @next/next/no-img-element */}
-                  <img src={url} alt={`${entity.name} candidate ${i + 1}`} loading="lazy" decoding="async" className="w-full h-full object-cover" />
-                  {isSelected ? (
-                    <div className="absolute inset-0 bg-stone-900/20 flex items-center justify-center">
-                      <div className="bg-stone-900 rounded-full p-1">
-                        <Check className="h-3 w-3 text-white" />
-                      </div>
+                  <img src={url} alt={`${entity.name}, option ${i + 1}`} loading="lazy" decoding="async" className="w-full h-full object-cover animate-develop transition-transform duration-500 ease-out group-hover:scale-[1.04]" />
+                  {isSelected && (
+                    <div className="absolute top-2 right-2 h-6 w-6 flex items-center justify-center rounded-full bg-stone-950 shadow-md animate-pop">
+                      <Check className="h-3.5 w-3.5 text-white" strokeWidth={3.5} />
                     </div>
-                  ) : (
-                    <div className="absolute inset-0 bg-stone-900/0 group-hover:bg-stone-900/10 transition-colors" />
                   )}
                 </button>
               );
             })}
             {isGenerating && (
-              <div className="aspect-square rounded-lg border-2 border-dashed border-stone-200 flex items-center justify-center">
-                <Loader2 className="h-4 w-4 text-stone-300 animate-spin" />
+              <div className="aspect-square rounded-2xl bg-stone-200 sheen flex items-center justify-center">
+                <Loader2 className="h-4 w-4 text-stone-500 animate-spin" />
               </div>
             )}
           </div>
@@ -3250,7 +3237,10 @@ function EntitySection({ title, entities, storyboardId, refStills, onApprove, on
 
   return (
     <div className="space-y-3">
-      <h4 className="text-xs font-semibold text-stone-500 uppercase tracking-wider">{title}</h4>
+      <h4 className="flex items-baseline gap-2 text-2xl font-extrabold tracking-tight text-stone-950">
+        {title}
+        <span className="num text-sm font-extrabold text-stone-400">{entities.length}</span>
+      </h4>
       <div className="space-y-4">
         {entities.map((entity) => (
           <EntityCard
@@ -3295,10 +3285,10 @@ function InsertZoneRow({
         <button
           type="button"
           onClick={onInsert}
-          className="opacity-0 group-hover/zone:opacity-100 focus:opacity-100 transition-opacity flex items-center gap-1 px-2.5 py-1 rounded-full border border-dashed border-stone-300 bg-white/90 text-xs text-stone-500 hover:text-stone-900 hover:border-stone-500 shadow-sm"
+          className="opacity-0 group-hover/zone:opacity-100 focus:opacity-100 transition-opacity flex items-center gap-1 px-3 h-7 rounded-full border border-dashed border-stone-300 bg-white text-xs font-bold text-stone-600 hover:text-stone-950 hover:border-stone-950"
         >
           <Plus className="h-3 w-3" />
-          Add frame
+          Add a frame
         </button>
       )}
     </div>
