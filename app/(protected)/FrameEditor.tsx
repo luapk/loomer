@@ -4,11 +4,12 @@ import { displayText } from '@/src/lib/display-text';
 import { scaleName } from '@/src/lib/scale-names';
 import { useEffect, useMemo, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { SlidersHorizontal, Loader2, X, Check, AlertTriangle, ChevronDown, ImageOff, Pin } from 'lucide-react';
+import { SlidersHorizontal, Loader2, X, Check, AlertTriangle, ImageOff, Pin, RotateCcw } from 'lucide-react';
 import { Button } from '@/src/components/ui/button';
-import { SHOT_VARIATION_GROUPS } from '@/src/lib/shot-variations';
+import { SHOT_VARIATION_GROUPS, VARIATION_SECTIONS, type VariationSection } from '@/src/lib/shot-variations';
 import {
-  castOf, cutNotes, findVariation, grammarAfterKeeping, sameCast, type FrameCast,
+  castOf, castPromptGaps, cutNotes, findVariation, grammarAfterKeeping, movesCamera, sameCast,
+  toggleVariation as nextSelection, type FrameCast,
 } from '@/src/lib/frame-edit';
 import type { FrameInputs } from '@/src/lib/frame-inputs';
 import type { ShotKeyFrames } from '@/src/lib/frame-store';
@@ -16,9 +17,12 @@ import type { ParsedStoryboard } from '@/src/schema/storyboard';
 
 type Shot = ParsedStoryboard['shots'][number];
 
-const MAX_VARIATIONS = 3;
-/** Variation groups that move the camera, and so change the recorded grammar. */
-const CAMERA_GROUPS = new Set(['framing', 'angle']);
+/**
+ * How many directions one render takes. Alternatives swap within a group, so
+ * five is one each of size, angle, lens, light and expression: a full note
+ * from a director, and about as much as the image model follows at once.
+ */
+const MAX_VARIATIONS = 5;
 
 /** What the regen route returns for a newly rendered frame. */
 export interface RegenResult {
@@ -58,11 +62,15 @@ const pad = (n: number) => String(n).padStart(2, '0');
 /**
  * The editor for a rendered frame.
  *
- * Organised by what the user is changing, in the order they tend to reach for
- * it: who and what is in the frame, where the camera is, how it is lit, and
- * last the prompt text itself. The frame stays on screen throughout, with the
- * shots either side of it, because an edit to one frame is an edit to two
- * cuts.
+ * The left side is what the frame is: the picture, the prompt it was drawn
+ * from, and the shots either side of it, because an edit to one frame is an
+ * edit to two cuts. The right side is what to change: who and what is in the
+ * frame, then the direction, one section at a time (camera, frame, light,
+ * performance).
+ *
+ * The prompt is always on show and is never rewritten for the user. When a
+ * change of cast leaves the words behind, the editor says so and leaves the
+ * wording to them.
  *
  * Cast and props are pictures rather than a list of IDs: the reference stills
  * are what the model is actually given, so the menu shows exactly what will
@@ -85,7 +93,7 @@ export function FrameEditor({
   const [cast, setCast] = useState<FrameCast>(current);
   const [selected, setSelected] = useState<string[]>([]);
   const [prompt, setPrompt] = useState(shot.key_frame_prompt);
-  const [promptOpen, setPromptOpen] = useState(false);
+  const [section, setSection] = useState<VariationSection>('Camera');
 
   // Start from the board each time the editor opens.
   useEffect(() => {
@@ -93,7 +101,7 @@ export function FrameEditor({
     setCast(current);
     setSelected([]);
     setPrompt(shot.key_frame_prompt);
-    setPromptOpen(false);
+    setSection('Camera');
     setError(null);
     setKept(null);
   // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -112,7 +120,7 @@ export function FrameEditor({
   // What the shot list would say if the selected camera variations were kept,
   // and what that would do to the cuts on either side.
   const preview = useMemo(() => {
-    const camera = selected.filter((id) => CAMERA_GROUPS.has(findVariation(id)?.group ?? ''));
+    const camera = selected.filter(movesCamera);
     const after = grammarAfterKeeping(shot.grammar, camera);
     const shots = parsed.shots.map((s) => (s.shot_number === n ? { ...s, grammar: after.grammar } : s));
     return { changes: after.changes, notes: cutNotes(shots, n) };
@@ -128,9 +136,7 @@ export function FrameEditor({
   const neighbours = [ordered[at - 1], shot, ordered[at + 1]];
 
   function toggleVariation(id: string) {
-    setSelected((prev) =>
-      prev.includes(id) ? prev.filter((x) => x !== id) : prev.length >= MAX_VARIATIONS ? prev : [...prev, id],
-    );
+    setSelected((prev) => nextSelection(prev, id, MAX_VARIATIONS));
   }
 
   function toggleCast(kind: 'characters' | 'props', id: string) {
@@ -208,6 +214,14 @@ export function FrameEditor({
     ...shot, continuity: { ...shot.continuity, characters: [c.id] },
   }).characters.length === 1);
 
+  // Where the cast menu and the words have come apart because of this edit.
+  const gaps = useMemo(
+    () => castPromptGaps(prompt, parsed, current, cast),
+    [prompt, parsed, current, cast],
+  );
+  const list = (names: string[]) =>
+    names.length < 2 ? names.join('') : `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`;
+
   const summary = [
     ...(castChanged ? ['cast change'] : []),
     ...selected.map((id) => findVariation(id)?.label ?? id),
@@ -261,6 +275,43 @@ export function FrameEditor({
                 <div className="absolute inset-0 bg-white/75 backdrop-blur-sm flex items-center justify-center gap-2 text-sm font-bold text-stone-950 animate-fade">
                   <Loader2 className="h-4 w-4 animate-spin" /> Rendering
                 </div>
+              )}
+            </div>
+
+            {/* The words the picture is drawn from */}
+            <div>
+              <div className="flex items-center justify-between mb-2">
+                <label htmlFor={`prompt-${n}`} className="eyebrow">Prompt</label>
+                {promptChanged && (
+                  <button
+                    type="button"
+                    onClick={() => setPrompt(shot.key_frame_prompt)}
+                    className="flex items-center gap-1 text-xs font-bold text-stone-500 hover:text-stone-950 transition-colors"
+                    data-testid="prompt-reset"
+                  >
+                    <RotateCcw className="h-3 w-3" /> Undo edits
+                  </button>
+                )}
+              </div>
+              <textarea
+                id={`prompt-${n}`}
+                rows={6}
+                value={prompt}
+                onChange={(e) => setPrompt(e.target.value)}
+                data-testid="frame-prompt"
+                className="w-full text-[13px] rounded-2xl border border-stone-200 bg-white px-3.5 py-3 resize-y focus:outline-none focus:border-stone-950 transition-colors text-stone-900 leading-relaxed"
+              />
+              {gaps.stillNamed.length > 0 && (
+                <p className="mt-2 text-[13px] font-semibold text-amber-800 flex gap-1.5 animate-rise" data-testid="prompt-gap">
+                  <AlertTriangle className="h-3.5 w-3.5 flex-shrink-0 mt-px" />
+                  The prompt still mentions {list(gaps.stillNamed)}. Take {gaps.stillNamed.length === 1 ? 'that' : 'those'} out of the text too, or they may still appear.
+                </p>
+              )}
+              {gaps.notNamed.length > 0 && (
+                <p className="mt-2 text-[13px] font-semibold text-amber-800 flex gap-1.5 animate-rise" data-testid="prompt-gap">
+                  <AlertTriangle className="h-3.5 w-3.5 flex-shrink-0 mt-px" />
+                  The prompt doesn&rsquo;t mention {list(gaps.notNamed)} yet. Add a line saying where they are and what they&rsquo;re doing.
+                </p>
               )}
             </div>
 
@@ -364,21 +415,45 @@ export function FrameEditor({
               )}
             </section>
 
-            {SHOT_VARIATION_GROUPS.map((group, i) => (
-              <section key={group.id}>
-                {i === 0 && (
-                  <>
-                    <h3 className="text-base font-extrabold tracking-tight text-stone-950">Camera and look</h3>
-                    <p className="text-[13px] text-stone-500 mb-4">
-                      Pick up to {MAX_VARIATIONS}. They shape this render only. Like the result? You can keep it.
-                    </p>
-                  </>
-                )}
+            <section>
+              <h3 className="text-base font-extrabold tracking-tight text-stone-950">Direct the shot</h3>
+              <p className="text-[13px] text-stone-500 mb-3">
+                Pick up to {MAX_VARIATIONS}. They shape this render only. Like the result? You can keep it.
+              </p>
+              <div className="inline-flex gap-1 rounded-full bg-stone-900/[0.06] p-1" role="tablist" aria-label="What to direct">
+                {VARIATION_SECTIONS.map((name) => {
+                  const chosen = selected.filter((id) =>
+                    SHOT_VARIATION_GROUPS.some((g) => g.section === name && g.id === findVariation(id)?.group)).length;
+                  const active = section === name;
+                  return (
+                    <button
+                      key={name}
+                      type="button"
+                      role="tab"
+                      aria-selected={active}
+                      onClick={() => setSection(name)}
+                      data-testid={`direct-${name.toLowerCase()}`}
+                      className={`flex items-center gap-1.5 h-8 px-3.5 rounded-full text-[13px] font-bold transition-[background-color,color,box-shadow] duration-200 ${
+                        active ? 'bg-white text-stone-950 shadow-sm' : 'text-stone-500 hover:text-stone-950'
+                      }`}
+                    >
+                      {name}
+                      {chosen > 0 && <span className="disc h-[18px] min-w-[18px] px-1 text-[10px] animate-pop">{chosen}</span>}
+                    </button>
+                  );
+                })}
+              </div>
+            </section>
+
+            {SHOT_VARIATION_GROUPS.filter((group) => group.section === section).map((group) => (
+              <section key={group.id} className="animate-fade">
                 <p className="eyebrow mb-2">{group.label}</p>
                 <div className="flex flex-wrap gap-1.5">
                   {group.variations.map((v) => {
                     const active = selected.includes(v.id);
-                    const blocked = !active && selected.length >= MAX_VARIATIONS;
+                    // A click on an alternative swaps, so it is never blocked by the limit.
+                    const swaps = group.exclusive && selected.some((id) => findVariation(id)?.group === group.id);
+                    const blocked = !active && !swaps && selected.length >= MAX_VARIATIONS;
                     return (
                       <button
                         key={v.id}
@@ -387,6 +462,7 @@ export function FrameEditor({
                         disabled={blocked}
                         title={v.prompt}
                         onClick={() => toggleVariation(v.id)}
+                        data-testid={`variation-${v.id}`}
                         className={`px-3.5 h-8 rounded-full text-[13px] font-semibold border transition-[background-color,border-color,color,transform] duration-200 ease-out active:scale-95 ${
                           active
                             ? 'bg-stone-950 text-white border-stone-950'
@@ -402,28 +478,6 @@ export function FrameEditor({
                 </div>
               </section>
             ))}
-
-            <section>
-              <button
-                type="button"
-                onClick={() => setPromptOpen((v) => !v)}
-                aria-expanded={promptOpen}
-                className="flex items-center gap-1.5 text-base font-extrabold tracking-tight text-stone-950"
-              >
-                <ChevronDown className={`h-4 w-4 transition-transform duration-200 ${promptOpen ? '' : '-rotate-90'}`} />
-                The description
-                {promptChanged && <span className="text-xs font-bold text-amber-700">edited</span>}
-              </button>
-              {promptOpen && (
-                <textarea
-                  rows={7}
-                  value={prompt}
-                  onChange={(e) => setPrompt(e.target.value)}
-                  aria-label="Key frame prompt"
-                  className="mt-3 w-full text-[13px] rounded-2xl border border-stone-200 bg-white px-3.5 py-3 resize-y focus:outline-none focus:border-stone-950 transition-colors text-stone-900 leading-relaxed animate-rise"
-                />
-              )}
-            </section>
           </div>
         </div>
 

@@ -53,10 +53,12 @@ export function ladderIndex(scale: string): number {
 
 // ── Keeping a variation ─────────────────────────────────────────────────────
 
-export type Variation = { id: string; label: string; group: string; prompt: string };
+export type Variation = { id: string; label: string; group: string; exclusive: boolean; prompt: string };
 
 const ALL_VARIATIONS: Variation[] = SHOT_VARIATION_GROUPS.flatMap((group) =>
-  group.variations.map((v) => ({ id: v.id, label: v.label, group: group.id, prompt: v.prompt })),
+  group.variations.map((v) => ({
+    id: v.id, label: v.label, group: group.id, exclusive: group.exclusive, prompt: v.prompt,
+  })),
 );
 
 export function findVariation(id: string): Variation | null {
@@ -77,22 +79,116 @@ function step(scale: string, by: 1 | -1): string {
   return SCALE_LADDER[next]!;
 }
 
+// A recorded angle is free text that can say three things at once: how high
+// the camera is, which side of the subject it is on, and whether it is tilted.
+// The height and side variations each change one of those and leave the others.
+
+type Height = 'eye' | 'low' | 'high' | 'ground' | 'overhead';
+type Side = 'front' | 'three-quarter' | 'profile' | 'behind' | null;
+
+const HEIGHT_WORDS: Record<Height, string> = {
+  eye: 'eye-level',
+  low: 'low angle',
+  high: 'high angle',
+  ground: "worm's-eye (ground level)",
+  overhead: "bird's-eye (overhead)",
+};
+const SIDE_WORDS: Record<Exclude<Side, null>, string> = {
+  front: 'front on',
+  'three-quarter': 'front three-quarter',
+  profile: 'profile',
+  behind: 'from behind',
+};
+
+function readAngle(angle: string): { height: Height; side: Side; dutch: boolean } {
+  const height: Height =
+    /bird|overhead|top[- ]down/i.test(angle) ? 'overhead'
+    : /worm|ground[- ]level/i.test(angle) ? 'ground'
+    : /high/i.test(angle) ? 'high'
+    : /low/i.test(angle) ? 'low'
+    : 'eye';
+  const side: Side =
+    /three[- ]quarter|3\/4/i.test(angle) ? 'three-quarter'
+    : /profile|side[- ]on/i.test(angle) ? 'profile'
+    : /behind|rear/i.test(angle) ? 'behind'
+    : /front(al)?\b|head[- ]on|straight[- ]on/i.test(angle) ? 'front'
+    : null;
+  return { height, side, dutch: /dutch|cant/i.test(angle) };
+}
+
+function writeAngle(a: { height: Height; side: Side; dutch: boolean }): string {
+  const parts = [a.side ? SIDE_WORDS[a.side] : null, HEIGHT_WORDS[a.height], a.dutch ? 'Dutch tilt' : null]
+    .filter((x): x is string => x !== null);
+  const text = parts.join(', ');
+  return text.charAt(0).toUpperCase() + text.slice(1);
+}
+
+const heightTo = (height: Height) => (g: Grammar): Partial<Grammar> =>
+  ({ angle: writeAngle({ ...readAngle(g.angle), height }) });
+const sideTo = (side: Exclude<Side, null>) => (g: Grammar): Partial<Grammar> =>
+  ({ angle: writeAngle({ ...readAngle(g.angle), side }) });
+
 /** What each camera variation does to the recorded grammar. Others change nothing here. */
 const GRAMMAR_EFFECT: Record<string, (g: Grammar) => Partial<Grammar>> = {
+  // Shot size
   tighter: (g) => ({ scale: step(g.scale, 1) }),
   wider: (g) => ({ scale: step(g.scale, -1) }),
-  insert: () => ({ scale: 'Insert (ECU detail)' }),
+  establishing: () => ({ scale: 'EWS' }),
+  full: () => ({ scale: 'WS' }),
+  cowboy: () => ({ scale: 'MWS' }),
+  medium: () => ({ scale: 'MS' }),
+  mcu: () => ({ scale: 'MCU' }),
+  closeup: () => ({ scale: 'CU' }),
   xcu: () => ({ scale: 'ECU' }),
+  insert: () => ({ scale: 'Insert (ECU detail)' }),
+  // Coverage
+  single: () => ({ triangle_position: 'Internal reverse (clean single)' }),
+  two_shot: () => ({ triangle_position: 'Apex (two-shot)' }),
+  group: () => ({ triangle_position: 'Apex (group shot)' }),
   ots: () => ({ scale: 'OTS', triangle_position: 'External reverse (over-the-shoulder)' }),
   dirty_single: () => ({ triangle_position: 'External reverse (dirty single)' }),
-  pov: () => ({ scale: 'POV', triangle_position: 'Subjective — on the line of interest' }),
-  fisheye: () => ({ lens: 'Fisheye ultra-wide' }),
-  three_quarter: () => ({ angle: 'Front three-quarter, eye-level' }),
-  low: () => ({ angle: 'Low angle' }),
-  high: () => ({ angle: 'High angle' }),
+  pov: () => ({ scale: 'POV', triangle_position: 'Subjective, on the line of interest' }),
+  // Camera height and side
+  eye_level: heightTo('eye'),
+  low: heightTo('low'),
+  high: heightTo('high'),
+  ground: heightTo('ground'),
+  overhead: heightTo('overhead'),
+  frontal: sideTo('front'),
+  three_quarter: sideTo('three-quarter'),
+  profile: sideTo('profile'),
+  behind: sideTo('behind'),
   dutch: (g) => ({ angle: /dutch/i.test(g.angle) ? g.angle : `${g.angle}, Dutch tilt` }),
-  overhead: () => ({ angle: "Bird's-eye (overhead)" }),
+  // Lens
+  wide_lens: () => ({ lens: 'Wide (24mm)' }),
+  normal_lens: () => ({ lens: 'Normal (50mm)' }),
+  long_lens: () => ({ lens: 'Telephoto (135mm)' }),
+  macro: () => ({ lens: 'Macro' }),
+  fisheye: () => ({ lens: 'Fisheye ultra-wide' }),
 };
+
+/** Whether keeping this variation changes what the shot list records about the camera. */
+export function movesCamera(id: string): boolean {
+  return id in GRAMMAR_EFFECT;
+}
+
+/**
+ * The selection after clicking a variation in the editor.
+ *
+ * Clicking a selected one clears it. Clicking one from a group of
+ * alternatives swaps out the alternative already chosen, so a frame is never
+ * asked to be both a close-up and a wide. Past the limit, a click that would
+ * add another is ignored.
+ */
+export function toggleVariation(selected: string[], id: string, max: number): string[] {
+  if (selected.includes(id)) return selected.filter((x) => x !== id);
+  const variation = findVariation(id);
+  if (!variation) return selected;
+  const rest = variation.exclusive
+    ? selected.filter((x) => findVariation(x)?.group !== variation.group)
+    : selected;
+  return rest.length >= max ? selected : [...rest, id];
+}
 
 const FIELD_LABEL: Partial<Record<keyof Grammar, string>> = {
   scale: 'Shot size',
@@ -129,8 +225,8 @@ const DIRECTION_PREFIX = 'Direction: ';
  * paragraph, so a later plain re-render still asks for them.
  *
  * Keeping is not additive without limit: a newly kept variation replaces one
- * already kept from the same group (a new angle replaces the old angle), and
- * keeping the same thing twice changes nothing.
+ * already kept from the same group of alternatives (a new camera height
+ * replaces the old one), and keeping the same thing twice changes nothing.
  */
 export function promptAfterKeeping(prompt: string, variationIds: string[]): string {
   const incoming = variationIds
@@ -143,10 +239,12 @@ export function promptAfterKeeping(prompt: string, variationIds: string[]): stri
   let kept: Variation[] = [];
   if (last.startsWith(DIRECTION_PREFIX)) {
     paragraphs.pop();
-    kept = ALL_VARIATIONS.filter((v) => last.includes(v.prompt));
+    // Boards kept before the wording lost its dashes still hold the old text.
+    const stored = last.replace(/ — /g, ', ');
+    kept = ALL_VARIATIONS.filter((v) => stored.includes(v.prompt));
   }
 
-  const incomingGroups = new Set(incoming.map((v) => v.group));
+  const incomingGroups = new Set(incoming.filter((v) => v.exclusive).map((v) => v.group));
   const incomingIds = new Set(incoming.map((v) => v.id));
   const merged = [
     ...kept.filter((v) => !incomingGroups.has(v.group) && !incomingIds.has(v.id)),
@@ -243,6 +341,64 @@ export function sameCast(a: FrameCast, b: FrameCast): boolean {
   return same(a.characters, b.characters) && same(a.props, b.props);
 }
 
+// ── The cast and the words ──────────────────────────────────────────────────
+
+const plainName = (name: string) =>
+  (name.split(/\s[—–]\s/)[0] ?? name).replace(/\([^)]*\)/g, ' ').replace(/^the\s+/i, '').trim().toLowerCase();
+
+const escapeRegExp = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+
+/**
+ * Where a change of cast and the prompt text have come apart.
+ *
+ * The cast menu decides which reference stills are attached; the prompt is
+ * still the description the picture is drawn from. Take someone out of the
+ * cast while the prompt goes on naming them and the model may draw them
+ * anyway, without their still. Add someone the prompt never mentions and the
+ * model has a face but nowhere to put it.
+ *
+ * Only looks at what this edit changed, and only reports: rewriting the
+ * user's words for them is not this function's job.
+ *
+ * @returns display names. `stillNamed`: taken out but still in the text.
+ *          `notNamed`: characters added but absent from the text.
+ */
+export function castPromptGaps(
+  prompt: string,
+  parsed: Pick<ParsedStoryboard, 'characters' | 'props'>,
+  before: FrameCast,
+  after: FrameCast,
+): { stillNamed: string[]; notNamed: string[] } {
+  const entities = [...parsed.characters, ...parsed.props]
+    .map((e) => ({ id: e.id, name: e.name, plain: plainName(e.name) }))
+    .filter((e) => e.plain.length > 0);
+  const text = prompt.toLowerCase();
+
+  // "Man" must not be found inside "Headband Man": look for a name only in
+  // the text left once every longer name containing it has been taken out.
+  const named = (entity: (typeof entities)[number]) => {
+    let rest = text;
+    for (const other of entities) {
+      if (other.id !== entity.id && other.plain.length > entity.plain.length && other.plain.includes(entity.plain)) {
+        rest = rest.split(other.plain).join(' ');
+      }
+    }
+    return new RegExp(`(^|[^a-z0-9])${escapeRegExp(entity.plain)}([^a-z0-9]|$)`).test(rest);
+  };
+
+  const display = (name: string) => (name.split(/\s[—–]\s/)[0] ?? name).trim();
+  const was = new Set([...before.characters, ...before.props]);
+  const is = new Set([...after.characters, ...after.props]);
+  const characterIds = new Set(parsed.characters.map((c) => c.id));
+
+  return {
+    stillNamed: entities.filter((e) => was.has(e.id) && !is.has(e.id) && named(e)).map((e) => display(e.name)),
+    notNamed: entities
+      .filter((e) => characterIds.has(e.id) && is.has(e.id) && !was.has(e.id) && !named(e))
+      .map((e) => display(e.name)),
+  };
+}
+
 // ── The cut on either side ──────────────────────────────────────────────────
 
 export type CutNote = {
@@ -271,12 +427,8 @@ function arrow(direction: string): 'left' | 'right' | null {
 }
 
 function angleFamily(angle: string): string {
-  if (/bird|overhead|top[- ]down/i.test(angle)) return 'overhead';
-  if (/high/i.test(angle)) return 'high';
-  if (/low|worm/i.test(angle)) return 'low';
-  if (/dutch|cant/i.test(angle)) return 'dutch';
-  if (/three[- ]quarter|3\/4|profile|side/i.test(angle)) return angle.toLowerCase().trim();
-  return 'eye';
+  const { height, side, dutch } = readAngle(angle);
+  return `${height}/${side ?? ''}/${dutch ? 'dutch' : ''}`;
 }
 
 function pairNotes(shot: Shot, other: Shot): CutNote[] {
@@ -301,7 +453,7 @@ function pairNotes(shot: Shot, other: Shot): CutNote[] {
       kind: 'jump',
       with: other.shot_number,
       short: `Reads as a jump cut with shot ${pad(other.shot_number)}`,
-      text: `Same size and angle as shot ${pad(other.shot_number)} on the same subject — this cut will read as a jump. Change one of them by a full shot size or move the camera at least 30°.`,
+      text: `Same size and angle as shot ${pad(other.shot_number)} on the same subject, so this cut will read as a jump. Change one of them by a full shot size or move the camera at least 30°.`,
     });
   }
 

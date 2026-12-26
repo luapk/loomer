@@ -62,8 +62,13 @@ async function seedBoard(email: string) {
 
 async function openEditor(page: Page, id: string, shot: number) {
   await page.goto(`/storyboard/${id}`);
-  await page.getByTestId(`edit-frame-${shot}`).click({ force: true });
-  await expect(page.getByTestId('frame-editor')).toBeVisible();
+  // The board is still settling when it first paints (fonts, the cut check's
+  // summary arriving above the cards), so a forced click can land where the
+  // button was a moment ago. Click until the editor is actually open.
+  await expect(async () => {
+    await page.getByTestId(`edit-frame-${shot}`).click({ force: true });
+    await expect(page.getByTestId('frame-editor')).toBeVisible({ timeout: 1500 });
+  }).toPass({ timeout: 15_000 });
 }
 
 const shotOf = async (id: string, n: number) => {
@@ -92,6 +97,65 @@ test.describe('frame editor', () => {
 
     await page.getByTestId('cast-CHAR-HEADBAND').click();
     await expect(page.getByTestId('frame-render')).toHaveText(/Save and re-render/);
+  });
+
+  test('shows the prompt, and says when a change of cast leaves the words behind', async ({ page }) => {
+    const email = uniqueEmail('words');
+    await signUp(page, email);
+    const id = await seedBoard(email);
+    await openEditor(page, id, 2);
+
+    // The prompt is on show without opening anything, and nothing nags yet.
+    const prompt = page.getByTestId('frame-prompt');
+    await expect(prompt).toHaveValue('The man lifts, beat 2.');
+    await expect(page.getByTestId('prompt-gap')).toHaveCount(0);
+
+    // Someone added whom the words never mention.
+    await page.getByTestId('cast-CHAR-HEADBAND').click();
+    await expect(page.getByTestId('prompt-gap')).toContainText('doesn’t mention Headband Man');
+    // The words are the user's: adding to the cast did not rewrite them.
+    await expect(prompt).toHaveValue('The man lifts, beat 2.');
+    await prompt.fill('The man lifts, beat 2. Headband Man spots him.');
+    await expect(page.getByTestId('prompt-gap')).toHaveCount(0);
+
+    // Someone taken out whom the words still name.
+    await page.getByTestId('cast-CHAR-MAN').click();
+    await expect(page.getByTestId('prompt-gap')).toContainText('still mentions The Man');
+
+    await page.getByTestId('prompt-reset').click();
+    await expect(prompt).toHaveValue('The man lifts, beat 2.');
+  });
+
+  test('alternatives swap, and the sections count what is chosen', async ({ page }) => {
+    const email = uniqueEmail('direct');
+    await signUp(page, email);
+    const id = await seedBoard(email);
+    await openEditor(page, id, 2);
+
+    const pressed = (vid: string) => page.getByTestId(`variation-${vid}`);
+    await pressed('low').click();
+    await expect(pressed('low')).toHaveAttribute('aria-pressed', 'true');
+    // A second camera height replaces the first: a frame has one.
+    await pressed('high').click();
+    await expect(pressed('low')).toHaveAttribute('aria-pressed', 'false');
+    await expect(pressed('high')).toHaveAttribute('aria-pressed', 'true');
+    await expect(page.getByTestId('direct-camera')).toContainText('1');
+
+    // Lighting choices combine, up to the limit of five in all.
+    await page.getByTestId('direct-light').click();
+    for (const vid of ['noir', 'backlit', 'window', 'side_light']) await pressed(vid).click();
+    await expect(page.getByTestId('direct-light')).toContainText('4');
+    await expect(pressed('practical')).toBeDisabled();
+    // At the limit, an alternative can still be swapped for another.
+    await page.getByTestId('direct-camera').click();
+    await expect(pressed('overhead')).toBeEnabled();
+    await expect(pressed('closeup')).toBeDisabled();
+
+    // The classic options are all reachable.
+    await page.getByTestId('direct-performance').click();
+    for (const vid of ['neutral', 'disgust', 'sadness', 'to_camera']) await expect(pressed(vid)).toBeVisible();
+    await page.getByTestId('direct-frame').click();
+    for (const vid of ['thirds', 'negative_space', 'shallow']) await expect(pressed(vid)).toBeVisible();
   });
 
   test('a cast change is saved to the shot and flags the frame as out of date', async ({ page }) => {
@@ -140,7 +204,7 @@ test.describe('frame editor', () => {
     });
 
     await openEditor(page, id, 2);
-    await expect(page.getByTestId('unkept-note')).toContainText('Tighter');
+    await expect(page.getByTestId('unkept-note')).toContainText('One size tighter');
     await expect(page.getByTestId('cut-note')).toHaveCount(0);
 
     await page.getByTestId('keep-variation').click();

@@ -1,8 +1,9 @@
 /** Unit checks for making frame edits stick. */
 import {
   ladderIndex, grammarAfterKeeping, promptAfterKeeping, variationIdsForPrompts, findVariation,
-  castOf, applyCast, sameCast, cutNotes,
+  castOf, applyCast, sameCast, cutNotes, toggleVariation, movesCamera, castPromptGaps,
 } from '../src/lib/frame-edit.js';
+import { SHOT_VARIATION_GROUPS } from '../src/lib/shot-variations.js';
 import { ShotContinuitySchema, type ParsedStoryboard } from '../src/schema/storyboard.js';
 
 let pass = 0;
@@ -165,6 +166,71 @@ check('OTS and POV are off the ladder', ladderIndex('OTS') === -1 && ladderIndex
   check('the board starts clean', cutNotes(before, 2).length === 0);
   const edited = before.map((s) => (s.shot_number === 2 ? { ...s, grammar: grammarAfterKeeping(s.grammar, ['tighter']).grammar } : s));
   check('keeping "tighter" surfaces the clash it creates', cutNotes(edited, 2).some((n) => n.kind === 'jump' && n.with === 3));
+}
+
+// ── The list of options ─────────────────────────────────────────────────────
+{
+  const all = SHOT_VARIATION_GROUPS.flatMap((g) => g.variations);
+  check('every option has its own id', new Set(all.map((v) => v.id)).size === all.length);
+  check('every option has its own wording', new Set(all.map((v) => v.prompt)).size === all.length);
+  check('no wording contains another', all.every((v) => all.every((w) => w === v || !w.prompt.includes(v.prompt))));
+  check('labels are unique', new Set(all.map((v) => v.label)).size === all.length);
+  check('no dashes reach the screen', all.every((v) => !/[—–]/.test(v.label + v.prompt)) && SHOT_VARIATION_GROUPS.every((g) => !/[—–]/.test(g.label)));
+  const ids = new Set(all.map((v) => v.id));
+  check('the classic sizes are all there', ['establishing', 'full', 'cowboy', 'medium', 'mcu', 'closeup', 'xcu', 'insert'].every((id) => ids.has(id)));
+  check('the basic expressions are all there', ['joy', 'sadness', 'fear', 'rage', 'disgust', 'surprise', 'neutral'].every((id) => ids.has(id)));
+}
+
+// ── Choosing in the editor ──────────────────────────────────────────────────
+{
+  check('a click selects', toggleVariation([], 'low', 3).join() === 'low');
+  check('a second click clears', toggleVariation(['low'], 'low', 3).length === 0);
+  check('an alternative replaces its rival', toggleVariation(['low', 'noir'], 'high', 3).join() === 'noir,high');
+  check('lighting choices combine', toggleVariation(['noir'], 'backlit', 3).join() === 'noir,backlit');
+  check('the limit holds', toggleVariation(['noir', 'backlit', 'window'], 'low', 3).join() === 'noir,backlit,window');
+  check('a swap is allowed at the limit', toggleVariation(['low', 'noir', 'backlit'], 'high', 3).join() === 'noir,backlit,high');
+  check('an unknown id is ignored', toggleVariation(['low'], 'nope', 3).join() === 'low');
+  check('camera options are known as such', movesCamera('profile') && movesCamera('long_lens') && !movesCamera('joy') && !movesCamera('noir'));
+}
+
+// ── Height, side and tilt are separate ──────────────────────────────────────
+{
+  const g = shot(1).grammar;
+  check('a side keeps the height', grammarAfterKeeping({ ...g, angle: 'Low angle' }, ['profile']).grammar.angle === 'Profile, low angle');
+  check('a height keeps the side', grammarAfterKeeping({ ...g, angle: 'Profile, eye-level' }, ['high']).grammar.angle === 'Profile, high angle');
+  check('a height keeps the tilt', grammarAfterKeeping({ ...g, angle: 'Low angle, Dutch tilt' }, ['high']).grammar.angle === 'High angle, Dutch tilt');
+  check('three-quarter reads as before', grammarAfterKeeping(g, ['three_quarter']).grammar.angle === 'Front three-quarter, eye-level');
+  check('eye level undoes a low angle', grammarAfterKeeping({ ...g, angle: 'Low angle' }, ['eye_level']).grammar.angle === 'Eye-level');
+  check('a named size sets the size', grammarAfterKeeping(g, ['closeup']).grammar.scale === 'CU' && grammarAfterKeeping(g, ['establishing']).grammar.scale === 'EWS');
+  check('a lens is recorded', grammarAfterKeeping(g, ['long_lens']).changes.join() === 'Lens: 35mm at f/2.8 → Telephoto (135mm)');
+  check('a profile and a frontal at one height are not a jump', cutNotes([shot(1, { grammar: { angle: 'Profile, eye-level' } }), shot(2, { grammar: { angle: 'Front on, eye-level' } })], 2).length === 0);
+}
+
+// ── Kept directions ─────────────────────────────────────────────────────────
+{
+  const base = 'A man lifts a weight.';
+  const lit = promptAfterKeeping(promptAfterKeeping(base, ['noir']), ['backlit']);
+  check('kept lighting choices stack', lit.includes(findVariation('noir')!.prompt) && lit.includes(findVariation('backlit')!.prompt));
+  const old = `${base}\n\nDirection: Low camera angle looking up — subjects dominant, powerful, looming.`;
+  const moved = promptAfterKeeping(old, ['high']);
+  check('a direction kept in the old wording is still recognised', !moved.includes('Low camera angle') && moved.includes(findVariation('high')!.prompt));
+}
+
+// ── The cast and the words ──────────────────────────────────────────────────
+{
+  const both = { characters: ['CHAR-MAN', 'CHAR-HEADBAND'], props: ['PROP-BRUSH', 'PROP-BAG'] };
+  const solo = { characters: ['CHAR-MAN'], props: ['PROP-BRUSH', 'PROP-BAG'] };
+  const text = 'The man chalks up. Headband Man is two holds above him, breathing hard.';
+  const gaps = castPromptGaps(text, BIBLE, both, solo);
+  check('someone taken out but still named is flagged', gaps.stillNamed.join() === 'Headband Man');
+  check('a short name is not found inside a longer one', castPromptGaps('Headband Man climbs alone.', BIBLE, both, { ...both, characters: ['CHAR-HEADBAND'] }).stillNamed.length === 0);
+  check('someone added but never named is flagged', castPromptGaps('The man chalks up.', BIBLE, solo, both).notNamed.join() === 'Headband Man');
+  check('someone added and named is fine', castPromptGaps(text, BIBLE, solo, both).notNamed.length === 0);
+  check('no change, nothing to say', castPromptGaps(text, BIBLE, both, both).stillNamed.length + castPromptGaps(text, BIBLE, both, both).notNamed.length === 0);
+  check('a prop taken out but named is flagged', castPromptGaps('He lifts the brush.', BIBLE, both, { ...both, props: ['PROP-BAG'] }).stillNamed.join() === 'Brush');
+  check('an unnamed prop added is not nagged about', castPromptGaps('He smiles.', BIBLE, { ...both, props: [] }, both).notNamed.length === 0);
+  check('matching ignores case and punctuation', castPromptGaps('HEADBAND MAN, grimacing.', BIBLE, both, solo).stillNamed.length === 1);
+  check('a name inside another word is not a match', castPromptGaps('He brushes past.', BIBLE, both, { ...both, props: ['PROP-BAG'] }).stillNamed.length === 0);
 }
 
 console.log(
