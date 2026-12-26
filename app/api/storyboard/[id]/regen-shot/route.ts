@@ -4,14 +4,14 @@ import { put } from '@vercel/blob';
 import { getDb } from '@/src/lib/db';
 import { requireSession, assertStoryboardAccess } from '@/src/lib/auth';
 import { loadStyleSummary } from '@/src/lib/styles';
-import { isVoiceOnlyCharacter } from '@/src/lib/character-identity';
 import { uniqueVisualLabels, conditioningLabel } from '@/src/lib/entity-labels';
-import { getReferenceStills, upsertShotFrame } from '@/src/lib/frame-store';
+import { getReferenceStills, upsertShotFrame, markPromptEdited } from '@/src/lib/frame-store';
 import { debit, refund, imageCost, InsufficientCreditsError, insufficientPayload } from '@/src/lib/credits';
 import type { ParsedStoryboard } from '@/src/schema/storyboard';
 import { buildStoryStateLine } from '@/src/lib/shot-state';
 import { buildShotPrompt, buildStyleDeclaration } from '@/src/lib/shot-prompt';
 import { modelAspectRatio } from '@/src/lib/aspect-ratio';
+import { computeFrameInputs, shotConditioning } from '@/src/lib/frame-inputs';
 import { fetchImageAsBase64, renderShotImage, type LoadedImage } from '@/src/lib/shot-render';
 import { buildScreenBindingLine } from '@/src/lib/screen-binding';
 
@@ -145,40 +145,22 @@ export async function POST(
   const selectedRefUrl = (entityId: string): string | null =>
     refStills[entityId]?.selected ?? null;
 
-  const visibleCharacterIds = shot.continuity.characters.filter(
-    (cid) => !isVoiceOnlyCharacter(cid, entityNames[cid] ?? ''),
-  );
-  const continuityIds = new Set<string>([
-    ...visibleCharacterIds,
-    shot.continuity.location_id,
-    ...shot.continuity.props_persisting,
-    ...shot.continuity.props_introduced,
-  ]);
   const excluded = new Set(excludedEntityIds ?? []);
-
-  const primaryEntities = [...continuityIds]
-    .filter((entityId) => !excluded.has(entityId))
-    .map((entityId) => {
-      const url = selectedRefUrl(entityId);
-      return url ? { name: entityVisualLabels[entityId] ?? entityNames[entityId] ?? entityId, url } : null;
-    })
-    .filter((e): e is { name: string; url: string } => e !== null);
-
-  const secondaryEntities = parsed.props
-    .filter((p) => !continuityIds.has(p.id) && !excluded.has(p.id))
-    .map((p) => {
-      const url = selectedRefUrl(p.id);
-      return url ? { name: entityVisualLabels[p.id] ?? p.name, url } : null;
-    })
-    .filter((e): e is { name: string; url: string } => e !== null);
+  const conditioningIds = shotConditioning(parsed, shot, excluded);
+  const visibleCharacterIds = conditioningIds.characters;
+  const toEntity = (entityId: string) => {
+    const url = selectedRefUrl(entityId);
+    return url ? { name: entityVisualLabels[entityId] ?? entityNames[entityId] ?? entityId, url } : null;
+  };
+  const isEntity = (e: { name: string; url: string } | null): e is { name: string; url: string } => e !== null;
+  const primaryEntities = conditioningIds.primary.map(toEntity).filter(isEntity);
+  const secondaryEntities = conditioningIds.secondaryProps.map(toEntity).filter(isEntity);
 
   const conditioningEntities = [...primaryEntities, ...secondaryEntities];
 
   // Only characters whose reference actually got attached can be bound to a
   // position — naming a reference that isn't there would point at nothing.
-  const boundCharacterIds = visibleCharacterIds.filter(
-    (cid) => !excluded.has(cid) && selectedRefUrl(cid),
-  );
+  const boundCharacterIds = visibleCharacterIds.filter((cid) => selectedRefUrl(cid));
   const screenBinding = buildScreenBindingLine(
     boundCharacterIds,
     (cid) => conditioningLabel(entityVisualLabels[cid] ?? entityNames[cid] ?? cid),
@@ -223,6 +205,7 @@ export async function POST(
     refund(db, auth, chargedCredits, { storyboardId: id, note }).catch(() => { /* best effort */ });
 
   let img: { data: string; mimeType: string } | null;
+  const failedRefNames = new Set<string>();
   try {
     // A reference that fails to load is dropped rather than failing the frame.
     const loaded = await Promise.all(
@@ -231,6 +214,7 @@ export async function POST(
     const conditioning = loaded.filter(
       (e): e is { name: string; img: LoadedImage } => e.img !== null,
     );
+    for (const e of loaded) if (e.img === null) failedRefNames.add(e.name);
     img = await renderShotImage({
       ai, model, prompt, styleDeclaration, conditioning, styleRefImages, screenBinding,
       aspectRatio: modelAspectRatio(parsed.style_lock.aspect_ratio),
@@ -262,7 +246,21 @@ export async function POST(
   const prevUrl = prevRow?.url ?? null;
   const prevHistory = prevRow?.history ?? [];
   const history = prevUrl ? [prevUrl, ...prevHistory].slice(0, 10) : prevHistory;
-  await upsertShotFrame(db, id, shotNumber, { status: 'done', url: blob.url, history });
+  const attached = new Set(
+    conditioningEntities.filter((e) => !failedRefNames.has(e.name)).map((e) => e.url),
+  );
+  const inputs = computeFrameInputs({
+    parsed, shot, renderStyle, model,
+    styleKey: storyboard.style_id ?? null,
+    refUrl: (entityId) => {
+      const url = selectedRefUrl(entityId);
+      return url && attached.has(url) ? url : null;
+    },
+    excluded: [...excluded],
+    promptOverride: keyFrameText,
+    note: variations.length > 0,
+  });
+  await upsertShotFrame(db, id, shotNumber, { status: 'done', url: blob.url, history, inputs });
 
   // An edited prompt is a change to the board, not a one-off override. Persist
   // it so reopening the prompt shows what actually produced the frame on screen
@@ -271,12 +269,16 @@ export async function POST(
   const promptChanged = Boolean(editedPrompt) && editedPrompt !== shot.key_frame_prompt;
   if (promptChanged) {
     await persistKeyFramePrompt(db, id, shotNumber, editedPrompt);
+    // A hand-tuned prompt is the user's, not the pipeline's: the automatic
+    // reference sync must not rewrite it.
+    await markPromptEdited(db, id, shotNumber).catch(() => { /* best effort */ });
   }
 
   return NextResponse.json({
     url: blob.url,
     history,
-    ...(promptChanged ? { keyFramePrompt: editedPrompt } : {}),
+    inputs,
+    ...(promptChanged ? { keyFramePrompt: editedPrompt, promptEdited: true } : {}),
   });
 }
 

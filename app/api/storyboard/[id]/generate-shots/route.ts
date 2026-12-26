@@ -4,7 +4,6 @@ import { put } from '@vercel/blob';
 import { getDb } from '@/src/lib/db';
 import { requireSession, assertStoryboardAccess } from '@/src/lib/auth';
 import { loadStyleSummary } from '@/src/lib/styles';
-import { isVoiceOnlyCharacter } from '@/src/lib/character-identity';
 import { uniqueVisualLabels, conditioningLabel } from '@/src/lib/entity-labels';
 import { getReferenceStills, getShotFrames, upsertShotFrame } from '@/src/lib/frame-store';
 import { debit, refund, imagesCost, InsufficientCreditsError, insufficientPayload } from '@/src/lib/credits';
@@ -12,6 +11,7 @@ import type { ParsedStoryboard } from '@/src/schema/storyboard';
 import { buildStoryStateLine } from '@/src/lib/shot-state';
 import { buildShotPrompt, buildStyleDeclaration } from '@/src/lib/shot-prompt';
 import { modelAspectRatio } from '@/src/lib/aspect-ratio';
+import { computeFrameInputs, shotConditioning } from '@/src/lib/frame-inputs';
 import { fetchImageAsBase64, renderShotImage, type LoadedImage } from '@/src/lib/shot-render';
 import { buildScreenBindingLine } from '@/src/lib/screen-binding';
 
@@ -57,7 +57,7 @@ function groupByScene(
 // ---------------------------------------------------------------------------
 
 export async function POST(
-  _request: NextRequest,
+  request: NextRequest,
   { params }: { params: Promise<{ id: string }> },
 ) {
   const { id } = await params;
@@ -135,13 +135,25 @@ export async function POST(
   const existingFrames = await getShotFrames(db, id);
   const shotKeyFrames: ShotKeyFrames = {};
   const resetWrites: Promise<void>[] = [];
+  // ?shots=3,7 re-renders those frames even though they are done — used to
+  // bring out-of-date frames back in line. Their current render moves into
+  // history rather than being lost.
+  const forced = new Set(
+    (request.nextUrl.searchParams.get('shots') ?? '')
+      .split(',')
+      .map((n) => Number(n))
+      .filter((n) => Number.isInteger(n) && n > 0),
+  );
   for (const shot of parsed.shots) {
     const key = String(shot.shot_number);
     const prev = existingFrames[key];
-    if (prev?.status === 'done') {
+    if (prev?.status === 'done' && !forced.has(shot.shot_number)) {
       shotKeyFrames[key] = prev; // keep existing render + history
     } else {
-      shotKeyFrames[key] = { status: 'pending', url: null, history: prev?.history ?? [] };
+      const history = prev?.url
+        ? [prev.url, ...(prev.history ?? [])].slice(0, 10)
+        : (prev?.history ?? []);
+      shotKeyFrames[key] = { status: 'pending', url: null, history };
       resetWrites.push(upsertShotFrame(db, id, shot.shot_number, shotKeyFrames[key]!));
     }
   }
@@ -237,7 +249,10 @@ export async function POST(
               // Skip shots that completed in a previous run.
               if (shotKeyFrames[shotKey]?.status === 'done') {
                 prevShotUrl = shotKeyFrames[shotKey]?.url ?? null;
-                send({ type: 'shot_done', shotNumber: shot.shot_number, url: shotKeyFrames[shotKey]?.url ?? '', durationMs: 0, skipped: true });
+                send({
+                  type: 'shot_done', shotNumber: shot.shot_number, url: shotKeyFrames[shotKey]?.url ?? '', durationMs: 0, skipped: true,
+                  history: shotKeyFrames[shotKey]?.history ?? [], inputs: shotKeyFrames[shotKey]?.inputs ?? null,
+                });
                 continue;
               }
 
@@ -249,7 +264,8 @@ export async function POST(
               // Not persisting 'generating' halves the DB writes per run, and a
               // killed function leaves the shot as 'pending' in the DB, which
               // the incremental re-run picks up cleanly.
-              shotKeyFrames[shotKey] = { status: 'generating', url: null };
+              const priorHistory = shotKeyFrames[shotKey]?.history ?? [];
+              shotKeyFrames[shotKey] = { status: 'generating', url: null, history: priorHistory };
 
               try {
                 const prompt = buildShotPrompt({
@@ -269,33 +285,17 @@ export async function POST(
                 );
 
                 // Primary: entities explicitly in this shot's continuity.
-                const visibleCharacterIds = shot.continuity.characters.filter(
-                  (cid) => !isVoiceOnlyCharacter(cid, entityNames[cid] ?? ''),
-                );
-                const continuityIds = new Set<string>([
-                  ...visibleCharacterIds,
-                  shot.continuity.location_id,
-                  ...shot.continuity.props_persisting,
-                  ...shot.continuity.props_introduced,
-                ]);
-                const primaryEntities = [...continuityIds]
-                  .map((entityId) => {
-                    const img = cachedImage(entityId);
-                    return img ? { name: entityVisualLabels[entityId] ?? entityNames[entityId] ?? entityId, img } : null;
-                  })
-                  .filter((e): e is { name: string; img: { data: string; mimeType: string } } => e !== null);
-
                 // Secondary: props with an approved ref that aren't in this shot's
                 // explicit continuity (packshots, hero products, always-present items).
-                // Props are safe to add globally — unlike characters, the model won't
-                // spontaneously insert a product into a frame it doesn't belong in.
-                const secondaryEntities = parsed.props
-                  .filter((p) => !continuityIds.has(p.id))
-                  .map((p) => {
-                    const img = cachedImage(p.id);
-                    return img ? { name: entityVisualLabels[p.id] ?? p.name, img } : null;
-                  })
-                  .filter((e): e is { name: string; img: { data: string; mimeType: string } } => e !== null);
+                const conditioning = shotConditioning(parsed, shot);
+                const visibleCharacterIds = conditioning.characters;
+                const toEntity = (entityId: string) => {
+                  const img = cachedImage(entityId);
+                  return img ? { name: entityVisualLabels[entityId] ?? entityNames[entityId] ?? entityId, img } : null;
+                };
+                const isEntity = (e: { name: string; img: LoadedImage } | null): e is { name: string; img: LoadedImage } => e !== null;
+                const primaryEntities = conditioning.primary.map(toEntity).filter(isEntity);
+                const secondaryEntities = conditioning.secondaryProps.map(toEntity).filter(isEntity);
 
                 const conditioningEntities = [...primaryEntities, ...secondaryEntities];
 
@@ -324,7 +324,7 @@ export async function POST(
 
                 if (!img) {
                   const durationMs = Date.now() - shotStart;
-                  shotKeyFrames[shotKey] = { status: 'error', url: null, error: 'No image returned from model' };
+                  shotKeyFrames[shotKey] = { status: 'error', url: null, error: 'No image returned from model', history: priorHistory };
                   await upsertShotFrame(db, id, shot.shot_number, shotKeyFrames[shotKey]!);
                   send({ type: 'shot_error', shotNumber: shot.shot_number, message: 'No image returned from model', durationMs });
                   prevShotUrl = null;
@@ -345,16 +345,24 @@ export async function POST(
                 const prevUrl = prev?.url;
                 const prevHistory = prev?.history ?? [];
                 const history = prevUrl ? [prevUrl, ...prevHistory].slice(0, 10) : prevHistory;
-                shotKeyFrames[shotKey] = { status: 'done', url: blob.url, history };
+                // Record what this render was made from, so the board can tell
+                // when it has fallen behind. Only references that actually
+                // loaded count as attached.
+                const inputs = computeFrameInputs({
+                  parsed, shot, renderStyle, model,
+                  styleKey: storyboard.style_id ?? null,
+                  refUrl: (entityId) => (cachedImage(entityId) ? selectedRefUrl(entityId) : null),
+                });
+                shotKeyFrames[shotKey] = { status: 'done', url: blob.url, history, inputs };
                 framesRendered += 1;
                 await upsertShotFrame(db, id, shot.shot_number, shotKeyFrames[shotKey]!);
 
-                send({ type: 'shot_done', shotNumber: shot.shot_number, url: blob.url, durationMs });
+                send({ type: 'shot_done', shotNumber: shot.shot_number, url: blob.url, durationMs, history, inputs });
                 prevShotUrl = blob.url;
               } catch (err) {
                 const message = err instanceof Error ? err.message : String(err);
                 const durationMs = Date.now() - shotStart;
-                shotKeyFrames[shotKey] = { status: 'error', url: null, error: message };
+                shotKeyFrames[shotKey] = { status: 'error', url: null, error: message, history: priorHistory };
                 await upsertShotFrame(db, id, shot.shot_number, shotKeyFrames[shotKey]!);
                 send({ type: 'shot_error', shotNumber: shot.shot_number, message, durationMs });
                 prevShotUrl = null;

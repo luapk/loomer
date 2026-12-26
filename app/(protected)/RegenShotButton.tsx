@@ -5,6 +5,7 @@ import { createPortal } from 'react-dom';
 import { RefreshCw, Loader2, X } from 'lucide-react';
 import { Button } from '@/src/components/ui/button';
 import { SHOT_VARIATION_GROUPS } from '@/src/lib/shot-variations';
+import type { FrameInputs } from '@/src/lib/frame-inputs';
 
 const MAX_SELECTED = 3;
 const POPOVER_WIDTH = 320;
@@ -25,7 +26,17 @@ interface Props {
    * stores the edit, so the workspace must adopt it too or reopening this
    * popover would show the superseded original.
    */
-  onSuccess: (url: string, history?: string[], keyFramePrompt?: string) => void;
+  onSuccess: (result: RegenResult) => void;
+}
+
+/** What the regen route returns for a newly rendered frame. */
+export interface RegenResult {
+  url: string;
+  history?: string[];
+  keyFramePrompt?: string;
+  /** What the frame was rendered from — see src/lib/frame-inputs.ts. */
+  inputs?: FrameInputs;
+  promptEdited?: boolean;
 }
 
 interface PopoverPosition {
@@ -158,8 +169,7 @@ export function RegenShotButton({
         setError(data.error ?? 'Regeneration failed');
         return;
       }
-      const data = (await res.json()) as { url: string; history?: string[]; keyFramePrompt?: string };
-      onSuccess(data.url, data.history, data.keyFramePrompt);
+      onSuccess((await res.json()) as RegenResult);
     } catch {
       setError('Network error — please try again');
     } finally {

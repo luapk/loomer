@@ -1,12 +1,12 @@
 'use client';
 
-import { useState, useEffect, useRef } from 'react';
+import { useState, useEffect, useRef, useMemo } from 'react';
 import { useSearchParams } from 'next/navigation';
 import { Button } from '@/src/components/ui/button';
 import { Textarea } from '@/src/components/ui/textarea';
 import { Badge } from '@/src/components/ui/badge';
 import {
-  Loader2, ChevronRight, AlertTriangle, CheckCircle2,
+  Loader2, ChevronRight, AlertTriangle, CheckCircle2, RefreshCw,
   Camera, Paintbrush, Check, ImageIcon, Upload,
   Film, Download, ScanEye, Pencil, Bell, BellOff, X,
   ChevronLeft, ChevronRight as ChevronRightIcon, Plus, GripVertical, Trash2,
@@ -20,6 +20,8 @@ import { EndCardPanel, type EndCard } from './EndCardPanel';
 import { voiceOverLines } from '@/src/lib/voice-over';
 import { trimToLastCompleteShot } from '@/src/lib/partial-markdown';
 import { cssAspectRatio } from '@/src/lib/aspect-ratio';
+import { computeFrameInputs, staleReasons, describeStaleReason, type StaleReason } from '@/src/lib/frame-inputs';
+import type { ParsedStoryboard } from '@/src/schema/storyboard';
 import { WaitCard } from './WaitCard';
 import { GenerationProgress, type ParseStats } from './GenerationProgress';
 
@@ -607,7 +609,12 @@ export function StoryboardWorkspace({ initialStoryboardId }: { initialStoryboard
     }
   }
 
-  async function startShotGeneration(id: string) {
+  /**
+   * Renders the board. With `onlyShots`, re-renders just those frames — used to
+   * bring frames that have fallen behind the board back in line — and leaves
+   * every other frame on screen untouched.
+   */
+  async function startShotGeneration(id: string, onlyShots?: number[]) {
     // Save settings first — generate-shots reads render_style/image_model from
     // the DB, so an unsaved toggle change would silently use the old style.
     await fetch(`/api/storyboard/${id}/settings`, {
@@ -630,7 +637,22 @@ export function StoryboardWorkspace({ initialStoryboardId }: { initialStoryboard
         : prev,
     );
     setShotsGenerating(true);
-    setShotKeyFrames({});
+    if (onlyShots) {
+      setShotKeyFrames((prev) => {
+        const next = { ...prev };
+        for (const sn of onlyShots) {
+          const cur = prev[String(sn)];
+          next[String(sn)] = {
+            status: 'pending', url: null,
+            history: cur?.url ? [cur.url, ...(cur.history ?? [])] : cur?.history,
+            promptEdited: cur?.promptEdited,
+          };
+        }
+        return next;
+      });
+    } else {
+      setShotKeyFrames({});
+    }
     setContinuityIssues([]);
     setContinuitySummary(null);
     continuityAutoCheckDone.current = false;
@@ -638,7 +660,8 @@ export function StoryboardWorkspace({ initialStoryboardId }: { initialStoryboard
 
     let res: Response;
     try {
-      res = await fetch(`/api/storyboard/${id}/generate-shots`, { method: 'POST' });
+      const only = onlyShots && onlyShots.length > 0 ? `?shots=${onlyShots.join(',')}` : '';
+      res = await fetch(`/api/storyboard/${id}/generate-shots${only}`, { method: 'POST' });
     } catch {
       setState((prev) => (prev.phase === 'generating_shots' ? { ...prev, phase: 'refs_done' } : prev));
       setShotsGenerating(false);
@@ -675,7 +698,17 @@ export function StoryboardWorkspace({ initialStoryboardId }: { initialStoryboard
           } else if (payload['type'] === 'shot_done') {
             const n = String(payload['shotNumber'] as number);
             const url = payload['url'] as string;
-            setShotKeyFrames((prev) => ({ ...prev, [n]: { status: 'done', url } }));
+            const history = payload['history'] as string[] | undefined;
+            const inputs = payload['inputs'] as ShotKeyFrames[string]['inputs'];
+            setShotKeyFrames((prev) => ({
+              ...prev,
+              [n]: {
+                status: 'done', url,
+                history: history ?? prev[n]?.history,
+                inputs: inputs ?? null,
+                promptEdited: prev[n]?.promptEdited,
+              },
+            }));
           } else if (payload['type'] === 'shot_error') {
             const n = String(payload['shotNumber'] as number);
             const message = payload['message'] as string;
@@ -772,6 +805,11 @@ export function StoryboardWorkspace({ initialStoryboardId }: { initialStoryboard
               setSyncLog((prev) => [
                 ...prev,
                 `Shot ${event.shotNumber as number} updated: ${event.descriptor as string}`,
+              ]);
+            } else if (event.type === 'shot_protected') {
+              setSyncLog((prev) => [
+                ...prev,
+                `Shot ${event.shotNumber as number} left alone — its prompt was edited by hand`,
               ]);
             } else if (event.type === 'done') {
               const updated = event.updatedShots as number;
@@ -1104,6 +1142,44 @@ export function StoryboardWorkspace({ initialStoryboardId }: { initialStoryboard
   const shotsTotal = Object.keys(shotKeyFrames).length;
   const shotsDone = Object.values(shotKeyFrames).filter((s) => s.status === 'done').length;
   const hasAnyApproved = approvedCount > 0;
+
+  // Frames that no longer match the board: a reference was replaced, the prompt
+  // or grammar changed, or the style did. Recomputed as the user changes things,
+  // so approving a different reference flags the frames that used the old one
+  // straight away. Frames rendered before inputs were recorded are not judged.
+  const parsedForStale = 'parsedJson' in state ? (state.parsedJson as ParsedStoryboard | null) : null;
+  const staleByShot = useMemo(() => {
+    const out: Record<string, StaleReason[]> = {};
+    if (!parsedForStale?.shots) return out;
+    for (const shot of parsedForStale.shots) {
+      const frame = shotKeyFrames[String(shot.shot_number)];
+      if (frame?.status !== 'done' || !frame.inputs) continue;
+      try {
+        const current = computeFrameInputs({
+          parsed: parsedForStale,
+          shot,
+          renderStyle,
+          styleKey: styleId,
+          model: frame.inputs.model,
+          excluded: frame.inputs.excluded,
+          refUrl: (entityId) => refStills[entityId]?.selected ?? null,
+        });
+        const reasons = staleReasons(frame.inputs, current);
+        if (reasons.length > 0) out[String(shot.shot_number)] = reasons;
+      } catch { /* a malformed legacy shot must not break the board */ }
+    }
+    return out;
+  }, [parsedForStale, shotKeyFrames, refStills, renderStyle, styleId]);
+  const staleShotNumbers = Object.keys(staleByShot).map(Number).sort((a, b) => a - b);
+  const entityDisplayName = (entityId: string): string => {
+    const all = [
+      ...(parsedForStale?.characters ?? []),
+      ...(parsedForStale?.locations ?? []),
+      ...(parsedForStale?.props ?? []),
+    ];
+    const name = all.find((e) => e.id === entityId)?.name ?? entityId;
+    return name.split(/\s[—–]\s/)[0]?.trim() ?? name;
+  };
 
   // Which tabs have content yet
   const hasStoryboard = state.phase !== 'empty' && state.phase !== 'error';
@@ -1865,6 +1941,17 @@ export function StoryboardWorkspace({ initialStoryboardId }: { initialStoryboard
                   Arrows
                 </button>
               )}
+              {'id' in state && staleShotNumbers.length > 0 && !shotsGenerating && (
+                <button
+                  type="button"
+                  onClick={() => { if ('id' in state) void startShotGeneration(state.id, staleShotNumbers); }}
+                  className="flex items-center gap-1.5 text-xs text-amber-800 border border-amber-300 bg-amber-50 rounded-lg px-3 py-1.5 hover:bg-amber-100 transition-colors"
+                  title="These frames were rendered before a reference, prompt or style changed. Re-rendering uses credits; the current renders stay in each frame's history."
+                >
+                  <RefreshCw className="h-3.5 w-3.5" />
+                  {staleShotNumbers.length} frame{staleShotNumbers.length === 1 ? '' : 's'} out of date — re-render
+                </button>
+              )}
               {continuitySummary && !continuityChecking && (
                 <span className={`text-xs ${continuityIssues.length === 0 ? 'text-green-700' : 'text-amber-700'}`}>
                   {continuitySummary}
@@ -1996,6 +2083,16 @@ export function StoryboardWorkspace({ initialStoryboardId }: { initialStoryboard
                   {showArrows && renderStyle === 'WATERCOLOUR_SKETCH' && frame?.status === 'done' && (
                     <CameraArrows grammar={shot.grammar} />
                   )}
+                  {/* Out-of-date marker — the board changed after this frame was rendered */}
+                  {frame?.status === 'done' && staleByShot[n] && histIdx === 0 && (
+                    <div
+                      className="absolute bottom-2 right-2 flex items-center gap-1 rounded-full bg-amber-500/95 text-white text-[11px] font-medium px-2 py-1 shadow-sm"
+                      title={staleByShot[n]!.map((r) => describeStaleReason(r, entityDisplayName)).join('\n')}
+                    >
+                      <AlertTriangle className="h-3 w-3" />
+                      Out of date
+                    </div>
+                  )}
                   {/* Version history nav — shown when there are older renders */}
                   {hasHistory && frame?.status === 'done' && (
                     <div className="absolute bottom-2 left-2 flex items-center gap-1 bg-black/70 backdrop-blur-sm rounded-full px-2 py-1">
@@ -2030,10 +2127,15 @@ export function StoryboardWorkspace({ initialStoryboardId }: { initialStoryboard
                         shotNumber={shot.shot_number as number}
                         keyFramePrompt={shot.key_frame_prompt as string | undefined}
                         conditioningEntities={allParsedEntities.filter(e => Boolean(refStills[e.id]?.selected))}
-                        onSuccess={(url, history, keyFramePrompt) => {
+                        onSuccess={({ url, history, keyFramePrompt, inputs, promptEdited }) => {
                           setShotKeyFrames((prev) => ({
                             ...prev,
-                            [n]: { status: 'done', url, history: history ?? prev[n]?.history },
+                            [n]: {
+                              status: 'done', url,
+                              history: history ?? prev[n]?.history,
+                              inputs: inputs ?? null,
+                              promptEdited: promptEdited || prev[n]?.promptEdited,
+                            },
                           }));
                           // The server persisted an edited prompt — adopt it, or
                           // reopening the popover would show the old text.
@@ -2070,8 +2172,14 @@ export function StoryboardWorkspace({ initialStoryboardId }: { initialStoryboard
                                 body: JSON.stringify({ shotNumber: sn, variations: [issue.description] }),
                               });
                               if (r.ok) {
-                                const d = await r.json() as { url: string };
-                                setShotKeyFrames((prev) => ({ ...prev, [String(sn)]: { status: 'done', url: d.url } }));
+                                const d = await r.json() as { url: string; history?: string[]; inputs?: ShotKeyFrames[string]['inputs'] };
+                                setShotKeyFrames((prev) => ({
+                                  ...prev,
+                                  [String(sn)]: {
+                                    ...prev[String(sn)], status: 'done', url: d.url,
+                                    history: d.history ?? prev[String(sn)]?.history, inputs: d.inputs ?? null,
+                                  },
+                                }));
                                 setContinuityIssues((prev) => prev.filter((i) => i.shot_number !== sn));
                               }
                             } catch { /* ignore */ }

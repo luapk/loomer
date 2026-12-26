@@ -15,14 +15,19 @@
  * column shapes, so API responses and the client are unchanged.
  */
 
-import type { PrismaClient } from '@prisma/client';
+import type { Prisma, PrismaClient } from '@prisma/client';
 import type { EntityStillState, ReferenceStills } from '@/src/lib/reference-stills';
+import type { FrameInputs } from '@/src/lib/frame-inputs';
 
 export type ShotFrameState = {
   status: 'pending' | 'generating' | 'done' | 'error';
   url: string | null;
   history?: string[];
   error?: string;
+  /** What the current render was made from. Absent on older frames. */
+  inputs?: FrameInputs | null;
+  /** The user hand-edited this shot's prompt. */
+  promptEdited?: boolean;
 };
 
 export type ShotKeyFrames = Record<string, ShotFrameState>;
@@ -65,18 +70,30 @@ export async function getShotFrames(
       url: row.url,
       ...(row.history.length > 0 ? { history: row.history } : {}),
       ...(row.error ? { error: row.error } : {}),
+      ...(row.inputs ? { inputs: row.inputs as unknown as FrameInputs } : {}),
+      ...(row.prompt_edited ? { promptEdited: true } : {}),
     };
   }
   return out;
 }
 
-/** Atomically write one shot's frame state. */
+/**
+ * Atomically write one shot's frame state.
+ *
+ * `inputs` is only written when the caller supplies it — a status change (a
+ * reset to pending, an error) must not erase the record of what the last good
+ * render was made from. `promptEdited` is never written here; see
+ * markPromptEdited.
+ */
 export async function upsertShotFrame(
   db: PrismaClient,
   storyboardId: string,
   shotNumber: number,
   state: ShotFrameState,
 ): Promise<void> {
+  const inputs = state.inputs
+    ? { inputs: state.inputs as unknown as Prisma.InputJsonValue }
+    : {};
   await db.shotFrame.upsert({
     where: { storyboard_id_shot_number: { storyboard_id: storyboardId, shot_number: shotNumber } },
     create: {
@@ -86,14 +103,41 @@ export async function upsertShotFrame(
       url: state.url,
       history: state.history ?? [],
       error: state.error ?? null,
+      ...inputs,
     },
     update: {
       status: state.status,
       url: state.url,
       history: state.history ?? [],
       error: state.error ?? null,
+      ...inputs,
     },
   });
+}
+
+/** Record that a shot's prompt was hand-edited, so automatic rewrites skip it. */
+export async function markPromptEdited(
+  db: PrismaClient,
+  storyboardId: string,
+  shotNumber: number,
+): Promise<void> {
+  await db.shotFrame.upsert({
+    where: { storyboard_id_shot_number: { storyboard_id: storyboardId, shot_number: shotNumber } },
+    create: { storyboard_id: storyboardId, shot_number: shotNumber, prompt_edited: true },
+    update: { prompt_edited: true },
+  });
+}
+
+/** Shot numbers whose prompts were hand-edited. */
+export async function getPromptEditedShots(
+  db: PrismaClient,
+  storyboardId: string,
+): Promise<Set<number>> {
+  const rows = await db.shotFrame.findMany({
+    where: { storyboard_id: storyboardId, prompt_edited: true },
+    select: { shot_number: true },
+  });
+  return new Set(rows.map((r) => r.shot_number));
 }
 
 /** Ensure a pending row exists for every shot (start of a board run). */

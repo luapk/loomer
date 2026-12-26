@@ -3,7 +3,7 @@ import Anthropic from '@anthropic-ai/sdk';
 import { Prisma } from '@prisma/client';
 import { getDb } from '@/src/lib/db';
 import { requireSession, assertStoryboardAccess } from '@/src/lib/auth';
-import { getReferenceStills, markReferencesSynced } from '@/src/lib/frame-store';
+import { getReferenceStills, markReferencesSynced, getPromptEditedShots } from '@/src/lib/frame-store';
 import type { ParsedStoryboard } from '@/src/schema/storyboard';
 
 export const dynamic = 'force-dynamic';
@@ -55,6 +55,10 @@ export async function POST(
 
   const parsed = storyboard.parsed_json as unknown as ParsedStoryboard;
   const refStills = await getReferenceStills(db, id);
+  // Prompts the user tuned by hand are theirs. The sync rewrites appearance
+  // wording to match a new reference; doing that to an edited prompt would
+  // silently undo the edit.
+  const handEdited = await getPromptEditedShots(db, id);
 
   const allEntities = [
     ...parsed.characters.map((c) => ({ id: c.id, name: c.name })),
@@ -190,6 +194,10 @@ export async function POST(
             send({ type: 'shot_unchanged', shotNumber: shot.shot_number });
             continue;
           }
+          if (handEdited.has(shot.shot_number)) {
+            send({ type: 'shot_protected', shotNumber: shot.shot_number, descriptor: shot.descriptor });
+            continue;
+          }
 
           // Build a single rewrite request for all appearance changes in this shot
           const changeList = relevantUpdates.map((u) =>
@@ -240,12 +248,30 @@ Return ONLY the corrected description, no preamble or explanation.`,
         );
 
         // ── Step 3: Persist updated parsed_json + mark synced entities clean ──
-        await db.storyboard.update({
-          where: { id },
-          data: {
-            parsed_json: { ...parsed, shots: updatedShots } as unknown as Prisma.InputJsonValue,
-          },
+        // The rewrites took seconds to minutes; the board may have changed
+        // underneath. Re-read and apply each rewrite only where the prompt is
+        // still the one it was written from — an edit, a reorder or an
+        // insertion in the meantime wins over the sync.
+        const rewrites = new Map<string, string>();
+        parsed.shots.forEach((before, i) => {
+          const after = updatedShots[i]!.key_frame_prompt;
+          if (after !== before.key_frame_prompt) rewrites.set(before.key_frame_prompt, after);
         });
+        if (rewrites.size > 0) {
+          await db.$transaction(async (tx) => {
+            const row = await tx.storyboard.findUnique({ where: { id }, select: { parsed_json: true } });
+            const current = row?.parsed_json as unknown as ParsedStoryboard | null;
+            if (!current?.shots) return;
+            const shots = current.shots.map((shot) => {
+              const next = rewrites.get(shot.key_frame_prompt);
+              return next ? { ...shot, key_frame_prompt: next } : shot;
+            });
+            await tx.storyboard.update({
+              where: { id },
+              data: { parsed_json: { ...current, shots } as unknown as Prisma.InputJsonValue },
+            });
+          });
+        }
         await markReferencesSynced(db, id, [...entityAppearances.keys()]);
 
         send({ type: 'done', updatedShots: updatedCount, totalShots: parsed.shots.length });
