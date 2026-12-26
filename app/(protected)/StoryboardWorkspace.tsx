@@ -23,7 +23,10 @@ import { cssAspectRatio } from '@/src/lib/aspect-ratio';
 import { computeFrameInputs, staleReasons, describeStaleReason, type StaleReason } from '@/src/lib/frame-inputs';
 import type { ParsedStoryboard } from '@/src/schema/storyboard';
 import { WaitCard } from './WaitCard';
-import { GenerationProgress, type ParseStats } from './GenerationProgress';
+import { GenerationProgress, StageCountdown, type ParseStats, type FanOut } from './GenerationProgress';
+import { PlanReview } from './PlanReview';
+import { writeShotGroups, WRITE_CONCURRENCY, type WritingPlanInfo, type WritingGroupInfo } from './write-shots';
+import { composeLive } from '@/src/lib/writing-plan';
 
 // Animatic carries canvas playback + MediaRecorder export (~600 lines) that
 // most sessions never reach — load it only when the tab is opened.
@@ -71,6 +74,10 @@ type State =
   | { phase: 'empty' }
   | { phase: 'generating'; markdown: string }
   | { phase: 'parsing'; id: string; title: string; markdown: string; charsGenerated: number }
+  // The bible checkpoint: the plan is written, the shots are not.
+  | { phase: 'reviewing_plan'; plan: string; info: WritingPlanInfo }
+  // Some shot groups failed every retry. The user chooses: retry or accept.
+  | { phase: 'writing_incomplete'; info: WritingPlanInfo; missing: number[] }
   | {
       phase: 'parsed' | 'generating_refs' | 'refs_done' | 'generating_shots' | 'shots_done';
       id: string;
@@ -106,10 +113,34 @@ export function StoryboardWorkspace({ initialStoryboardId }: { initialStoryboard
   // Storyboard ID received from the server during generation (before done event)
   const pendingStoryboardIdRef = useRef<string | null>(null);
 
+  // Two-pass writing. fanOut is set while shot groups are being written and
+  // drives the progress readout; the refs hold what must not trigger renders.
+  const [fanOut, setFanOut] = useState<FanOut | null>(null);
+  const [planSaving, setPlanSaving] = useState(false);
+  const writeCancelRef = useRef<(() => void) | null>(null);
+  const liveTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  // Remembered per browser: whether to stop at the bible before the shots.
+  const [reviewBible, setReviewBible] = useState(false);
+  useEffect(() => {
+    try { setReviewBible(window.localStorage.getItem('loomer-review-bible') === '1'); } catch { /* private mode */ }
+  }, []);
+  // An earlier board whose bible (and approved stills) this one continues from.
+  const [continueFrom, setContinueFrom] = useState('');
+  const continueFromRef = useRef('');
+  const [earlierBoards, setEarlierBoards] = useState<{ id: string; title: string; shot_count: number | null }[]>([]);
+  // When the image stages began, for their countdowns.
+  const [refsStartedAt, setRefsStartedAt] = useState(0);
+  const [framesStartedAt, setFramesStartedAt] = useState(0);
+  const [framesRunTotal, setFramesRunTotal] = useState(0);
+  const [framesRunDone, setFramesRunDone] = useState(0);
+
   function cancelActive() {
     isCancelledRef.current = true;
     activeReaderRef.current?.cancel().catch(() => {});
     activeReaderRef.current = null;
+    writeCancelRef.current?.();
+    writeCancelRef.current = null;
+    setFanOut(null);
     setState({ phase: 'empty' });
   }
 
@@ -328,8 +359,11 @@ export function StoryboardWorkspace({ initialStoryboardId }: { initialStoryboard
           setState({ phase: 'parsed', id: data.id, title: data.title, markdown: data.source_markdown, parsedJson: data.parsed_json, warnings: [] });
           setActiveTab('storyboard');
         } else {
-          // DRAFT or failed — just pre-fill the script so user can retry
+          // DRAFT or failed. If the board was planned and its shots were not
+          // all written, carry on from where it stopped; otherwise pre-fill
+          // the script so the user can retry.
           setState({ phase: 'empty' });
+          void resumeWriting(data.id);
         }
       })
       .catch(() => {
@@ -492,6 +526,7 @@ export function StoryboardWorkspace({ initialStoryboardId }: { initialStoryboard
       body: JSON.stringify({ render_style: renderStyle, image_model: imageModel, style_id: styleId }),
     });
 
+    setRefsStartedAt(Date.now());
     setState((prev) =>
       prev.phase === 'parsed' || prev.phase === 'refs_done' || prev.phase === 'shots_done'
         ? { ...prev, phase: 'generating_refs' }
@@ -637,6 +672,12 @@ export function StoryboardWorkspace({ initialStoryboardId }: { initialStoryboard
         : prev,
     );
     setShotsGenerating(true);
+    setFramesStartedAt(Date.now());
+    setFramesRunDone(0);
+    setFramesRunTotal(
+      onlyShots?.length
+        ?? ('parsedJson' in state ? ((state.parsedJson as { shots?: unknown[] } | null)?.shots?.length ?? 0) : 0),
+    );
     if (onlyShots) {
       setShotKeyFrames((prev) => {
         const next = { ...prev };
@@ -696,6 +737,7 @@ export function StoryboardWorkspace({ initialStoryboardId }: { initialStoryboard
             const n = String(payload['shotNumber'] as number);
             setShotKeyFrames((prev) => ({ ...prev, [n]: { status: 'generating', url: null } }));
           } else if (payload['type'] === 'shot_done') {
+            setFramesRunDone((d) => d + 1);
             const n = String(payload['shotNumber'] as number);
             const url = payload['url'] as string;
             const history = payload['history'] as string[] | undefined;
@@ -915,6 +957,7 @@ export function StoryboardWorkspace({ initialStoryboardId }: { initialStoryboard
                 : [],
             });
             setActiveTab('storyboard');
+            void importCarriedRefs(id);
             return;
           } else if (payload['type'] === 'error') {
             const base = (payload['message'] as string | undefined) ?? 'Parse failed.';
@@ -969,18 +1012,198 @@ export function StoryboardWorkspace({ initialStoryboardId }: { initialStoryboard
     );
   }
 
+  /** Copies approved stills from the board this one continues from. */
+  async function importCarriedRefs(id: string) {
+    const from = continueFromRef.current;
+    if (!from) return;
+    continueFromRef.current = '';
+    try {
+      const res = await fetch(`/api/storyboard/${id}/import-refs`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ from }),
+      });
+      if (!res.ok) return;
+      const data = await res.json() as { copied: string[]; reference_stills: ReferenceStills };
+      if (data.copied.length === 0) return;
+      setRefStills(data.reference_stills);
+      setState((prev) => (prev.phase === 'parsed' ? { ...prev, phase: 'refs_done' } : prev));
+      setNotice({
+        message: `Carried ${data.copied.length} approved reference still${data.copied.length === 1 ? '' : 's'} over from the earlier board, so the cast matches.`,
+      });
+    } catch { /* the board still works; its stills just need generating */ }
+  }
+
+  /**
+   * Pass 2: writes the shot blocks, several groups at a time, then joins them
+   * to the plan and hands the finished board to the parser.
+   */
+  async function writeShots(info: WritingPlanInfo) {
+    isCancelledRef.current = false;
+    pendingStoryboardIdRef.current = info.id;
+    const texts: string[] = info.groups.map((g) => g.markdown ?? '');
+    const settled = new Set<number>(
+      info.groups.filter((g) => (g.written?.length ?? 0) >= g.shots.length).map((g) => g.index),
+    );
+
+    setState({ phase: 'generating', markdown: composeLive(info.head, texts) });
+    setFanOut({ groups: info.groups.length, groupsDone: settled.size, concurrency: WRITE_CONCURRENCY });
+    setActiveTab('storyboard');
+
+    // The streams deliver text many times a second between them. Recompose
+    // the live view a few times a second, not once per token.
+    const refreshLive = () => {
+      if (liveTimerRef.current) return;
+      liveTimerRef.current = setTimeout(() => {
+        liveTimerRef.current = null;
+        setState((prev) =>
+          prev.phase === 'generating' ? { phase: 'generating', markdown: composeLive(info.head, texts) } : prev,
+        );
+      }, 300);
+    };
+
+    const { missing } = await writeShotGroups({
+      id: info.id,
+      groups: info.groups,
+      onText: (index, text) => {
+        const slot = info.groups.findIndex((g) => g.index === index);
+        if (slot !== -1) texts[slot] = text;
+        refreshLive();
+      },
+      onGroupSettled: (index, written) => {
+        const group = info.groups.find((g) => g.index === index);
+        if (group && written.length >= group.shots.length) settled.add(index);
+        setFanOut((prev) => (prev ? { ...prev, groupsDone: settled.size } : prev));
+      },
+      onConcurrency: (concurrency) => {
+        setFanOut((prev) => (prev ? { ...prev, concurrency } : prev));
+      },
+      cancelled: () => isCancelledRef.current,
+      registerCancel: (cancel) => { writeCancelRef.current = cancel; },
+    });
+    writeCancelRef.current = null;
+    if (liveTimerRef.current) { clearTimeout(liveTimerRef.current); liveTimerRef.current = null; }
+    if (isCancelledRef.current) return;
+
+    if (missing.length > 0) {
+      setFanOut(null);
+      setState({ phase: 'writing_incomplete', info, missing });
+      return;
+    }
+    await assembleAndParse(info);
+  }
+
+  /** Joins the plan and the written groups, then parses the result. */
+  async function assembleAndParse(info: WritingPlanInfo) {
+    let res: Response;
+    try {
+      res = await fetch(`/api/storyboard/${info.id}/assemble`, { method: 'POST' });
+    } catch {
+      setFanOut(null);
+      setState({ phase: 'error', message: 'Network error while assembling the storyboard.' });
+      return;
+    }
+    const data = await res.json().catch(() => ({})) as {
+      markdown?: string; title?: string; missing?: number[]; shotsIncluded?: number; totalShots?: number; error?: string;
+    };
+    if (!res.ok || !data.markdown) {
+      setFanOut(null);
+      setState({ phase: 'error', message: data.error ?? 'The storyboard could not be assembled.' });
+      return;
+    }
+    if (data.missing && data.missing.length > 0) {
+      setNotice({
+        message:
+          `The board has ${data.shotsIncluded} of ${data.totalShots} planned shots: shot ${data.missing[0]} could not be written, ` +
+          'and a board cannot have a gap in its numbering, so it stops there.',
+      });
+    }
+    await doParse(info.id, data.title ?? info.title, data.markdown);
+    setFanOut(null);
+  }
+
+  /**
+   * Picks a two-pass board back up after its tab was closed mid-write. Does
+   * nothing for a board that was never planned.
+   */
+  async function resumeWriting(id: string) {
+    let data: {
+      plan: string | null; title?: string; head?: string; totalShots?: number;
+      groups?: (WritingGroupInfo & { status: string })[];
+    };
+    try {
+      const res = await fetch(`/api/storyboard/${id}/writing`);
+      if (!res.ok) return;
+      data = await res.json() as typeof data;
+    } catch {
+      return;
+    }
+    if (!data.plan || !data.groups || data.groups.length === 0 || !data.totalShots) return;
+
+    const info: WritingPlanInfo = {
+      id,
+      title: data.title ?? 'Untitled',
+      head: data.head ?? '',
+      totalShots: data.totalShots,
+      groups: data.groups.map((g) => ({ index: g.index, shots: g.shots, markdown: g.markdown, written: g.written })),
+    };
+    const nothingWritten = info.groups.every((g) => (g.written?.length ?? 0) === 0);
+    setStageStartedAt(Date.now());
+    if (nothingWritten) {
+      // Stopped at (or before) the checkpoint: show the plan rather than
+      // spend the shots without being asked.
+      setState({ phase: 'reviewing_plan', plan: data.plan, info });
+      setActiveTab('storyboard');
+      return;
+    }
+    setNotice({ message: 'This board was interrupted while its shots were being written. Picking up where it stopped.' });
+    await writeShots(info);
+  }
+
+  /** Leaves the bible checkpoint: saves any edits, then writes the shots. */
+  async function continueFromReview(info: WritingPlanInfo, editedPlan: string | null) {
+    let next = info;
+    if (editedPlan !== null) {
+      setPlanSaving(true);
+      try {
+        const res = await fetch(`/api/storyboard/${info.id}/writing`, {
+          method: 'PATCH',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ plan: editedPlan }),
+        });
+        const data = await res.json().catch(() => ({})) as {
+          head?: string; totalShots?: number; groups?: WritingGroupInfo[]; title?: string | null; error?: string;
+        };
+        if (!res.ok || !data.groups || !data.head || !data.totalShots) {
+          setNotice({ message: data.error ?? 'The changes to the bible could not be saved.' });
+          return;
+        }
+        next = { id: info.id, title: data.title ?? info.title, head: data.head, totalShots: data.totalShots, groups: data.groups };
+      } catch {
+        setNotice({ message: 'Network error — the changes to the bible were not saved.' });
+        return;
+      } finally {
+        setPlanSaving(false);
+      }
+    }
+    setStageStartedAt(Date.now());
+    await writeShots(next);
+  }
+
   async function generate() {
     if (!script.trim()) return;
     setState({ phase: 'generating', markdown: '' });
+    setFanOut(null);
     setStageStartedAt(Date.now());
     setActiveTab('storyboard');
+    continueFromRef.current = continueFrom;
 
     let res: Response;
     try {
       res = await fetch('/api/storyboard', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ script }),
+        body: JSON.stringify({ script, ...(continueFrom ? { continueFrom } : {}) }),
       });
     } catch {
       setState({ phase: 'error', message: 'Network error — could not reach server.' });
@@ -1064,6 +1287,34 @@ export function StoryboardWorkspace({ initialStoryboardId }: { initialStoryboard
             // may be short. Reuses the credit banner slot.
             const message = payload['message'] as string | undefined;
             if (message) setNotice({ message });
+          } else if (payload['type'] === 'reset') {
+            // The plan couldn't be divided, so the server is writing the
+            // board in one pass. What streamed so far is not part of it.
+            setState((prev) => (prev.phase === 'generating' ? { phase: 'generating', markdown: '' } : prev));
+          } else if (payload['type'] === 'plan') {
+            // Pass 1 is done. The shots are written by separate requests.
+            const info: WritingPlanInfo = {
+              id: payload['id'] as string,
+              title: payload['title'] as string,
+              head: payload['head'] as string,
+              totalShots: payload['totalShots'] as number,
+              groups: payload['groups'] as WritingGroupInfo[],
+            };
+            clearInterval(watchdog);
+            activeReaderRef.current = null;
+            if (reviewBible) {
+              // The full plan (with scene geography and audit) is what gets
+              // edited; the event only carries the part that ships.
+              let plan = info.head;
+              try {
+                const r = await fetch(`/api/storyboard/${info.id}/writing`);
+                if (r.ok) plan = ((await r.json()) as { plan?: string }).plan ?? plan;
+              } catch { /* fall back to the head */ }
+              setState({ phase: 'reviewing_plan', plan, info });
+              return;
+            }
+            await writeShots(info);
+            return;
           } else if (payload['type'] === 'done') {
             const { id, title, markdown } = payload as {
               id: string; title: string; markdown: string; type: string;
@@ -1098,6 +1349,15 @@ export function StoryboardWorkspace({ initialStoryboardId }: { initialStoryboard
     // streams, so read back whatever landed.
     const sbId = pendingStoryboardIdRef.current;
     if (sbId) {
+      // If the plan landed before the stream was lost, the shots can still be
+      // written — nothing needs salvaging.
+      try {
+        const w = await fetch(`/api/storyboard/${sbId}/writing`);
+        if (w.ok && ((await w.json()) as { plan: string | null }).plan) {
+          await resumeWriting(sbId);
+          return;
+        }
+      } catch { /* fall through to the single-pass salvage */ }
       try {
         const check = await fetch(`/api/storyboard/${sbId}`);
         if (check.ok) {
@@ -1127,18 +1387,32 @@ export function StoryboardWorkspace({ initialStoryboardId }: { initialStoryboard
         ? {
             phase: 'error',
             message:
-              'The writing stage ran out of time before any complete shot was written. ' +
-              'This happens on long scripts: the server has a 13-minute hard limit. Split the script into shorter passes and run them separately.',
+              'The connection was lost before the plan was written, so there is nothing to pick up from. Run the script again.',
           }
         : prev,
     );
   }
+
+  // Boards whose cast a new script can continue from. Loaded only for the
+  // empty form, which is the only place the choice is offered.
+  useEffect(() => {
+    if (state.phase !== 'empty') return;
+    let live = true;
+    fetch('/api/storyboard')
+      .then((r) => (r.ok ? r.json() : Promise.reject()))
+      .then((data: { boards?: { id: string; title: string; shot_count: number | null }[] }) => {
+        if (live) setEarlierBoards(data.boards ?? []);
+      })
+      .catch(() => undefined);
+    return () => { live = false; };
+  }, [state.phase]);
 
   const isGenerating = state.phase === 'generating';
   const isParsing = state.phase === 'parsing';
 
   const approvedCount = Object.values(refStills).filter((s) => s.selected !== null).length;
   const totalEntities = Object.keys(refStills).length;
+  const refsSettled = Object.values(refStills).filter((s) => s.status === 'done' || s.status === 'error').length;
   const shotsTotal = Object.keys(shotKeyFrames).length;
   const shotsDone = Object.values(shotKeyFrames).filter((s) => s.status === 'done').length;
   const hasAnyApproved = approvedCount > 0;
@@ -1568,7 +1842,10 @@ export function StoryboardWorkspace({ initialStoryboardId }: { initialStoryboard
               {state.phase === 'generating_refs' ? (
                 <div className="flex items-center gap-2 text-xs text-stone-500">
                   <Loader2 className="h-3 w-3 animate-spin" />
-                  Generating stills…
+                  Generating stills
+                  {totalEntities > 0 && refsStartedAt > 0 && (
+                    <StageCountdown stage="refs" done={refsSettled} total={totalEntities} startedAt={refsStartedAt} />
+                  )}
                   {refsCurrentEntity && <span className="font-mono text-stone-400">{refsCurrentEntity}</span>}
                 </div>
               ) : (
@@ -1592,7 +1869,10 @@ export function StoryboardWorkspace({ initialStoryboardId }: { initialStoryboard
                 shotsGenerating ? (
                   <div className="flex items-center gap-2 text-xs text-stone-500">
                     <Loader2 className="h-3 w-3 animate-spin" />
-                    Generating boards…
+                    Generating boards
+                    {framesRunTotal > 0 && framesStartedAt > 0 && (
+                      <StageCountdown stage="frames" done={framesRunDone} total={framesRunTotal} startedAt={framesStartedAt} />
+                    )}
                   </div>
                 ) : (
                   <Button
@@ -1671,6 +1951,39 @@ export function StoryboardWorkspace({ initialStoryboardId }: { initialStoryboard
                 onChange={(e) => setScript(e.target.value)}
                 className="min-h-[280px] font-mono text-xs"
               />
+              <div className="flex flex-wrap items-center gap-x-5 gap-y-2 text-xs text-stone-600">
+                <label className="flex items-center gap-2 cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={reviewBible}
+                    onChange={(e) => {
+                      setReviewBible(e.target.checked);
+                      try { window.localStorage.setItem('loomer-review-bible', e.target.checked ? '1' : '0'); } catch { /* private mode */ }
+                    }}
+                    className="h-3.5 w-3.5 rounded border-stone-300"
+                    data-testid="review-bible-toggle"
+                  />
+                  Pause after the bible so I can check it
+                </label>
+                {earlierBoards.length > 0 && (
+                  <label className="flex items-center gap-2">
+                    Continue the cast from
+                    <select
+                      value={continueFrom}
+                      onChange={(e) => setContinueFrom(e.target.value)}
+                      className="h-7 max-w-[220px] rounded-md border border-stone-200 bg-white px-2 text-xs text-stone-700"
+                      data-testid="continue-from"
+                    >
+                      <option value="">a new bible</option>
+                      {earlierBoards.map((b) => (
+                        <option key={b.id} value={b.id}>
+                          {b.title}{b.shot_count ? ` (${b.shot_count} shots)` : ''}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                )}
+              </div>
               <div className="flex items-center justify-between">
                 <span className="text-xs text-stone-400">
                   {script.length > 0 ? `${script.length} chars` : ''}
@@ -1697,17 +2010,59 @@ export function StoryboardWorkspace({ initialStoryboardId }: { initialStoryboard
             </div>
           )}
 
-          {/* Progress — generating */}
-          {isGenerating && (
+          {/* Bible checkpoint */}
+          {state.phase === 'reviewing_plan' && (
+            <PlanReview
+              plan={state.plan}
+              saving={planSaving}
+              onContinue={(edited) => { void continueFromReview(state.info, edited); }}
+              onCancel={cancelActive}
+            />
+          )}
+
+          {/* Some shots failed every retry */}
+          {state.phase === 'writing_incomplete' && (
+            <div className="glass rounded-2xl p-6 space-y-3 border-amber-200/70 bg-amber-50/40" data-testid="writing-incomplete">
+              <div className="flex items-center gap-2 text-amber-800">
+                <AlertTriangle className="h-4 w-4 flex-shrink-0" />
+                <span className="font-medium text-sm">
+                  {state.missing.length} of {state.info.totalShots} shots could not be written
+                </span>
+              </div>
+              <p className="text-sm text-stone-600">
+                Shot{state.missing.length === 1 ? '' : 's'} {state.missing.map((n) => String(n).padStart(2, '0')).join(', ')} failed
+                three attempts. Everything else is saved. Retrying asks only for the missing shots.
+                Continuing without them gives a board that stops before shot {String(state.missing[0]).padStart(2, '0')},
+                because a board cannot have a gap in its numbering.
+              </p>
+              <div className="flex items-center gap-2 flex-wrap">
+                <Button size="sm" onClick={() => { setStageStartedAt(Date.now()); void writeShots(state.info); }}>
+                  Retry the missing shots
+                </Button>
+                {state.missing[0]! > 1 && (
+                  <Button variant="secondary" size="sm" onClick={() => { void assembleAndParse(state.info); }}>
+                    Continue with shots 01–{String(state.missing[0]! - 1).padStart(2, '0')}
+                  </Button>
+                )}
+                <Button variant="ghost" size="sm" onClick={cancelActive}>Cancel</Button>
+              </div>
+            </div>
+          )}
+
+          {/* Progress — one instance across writing and parsing, so the
+              step timings survive the hand-over between them. */}
+          {(isGenerating || isParsing) && (
             <div className="space-y-3">
-              {/* Sticky so the live numbers stay on screen while the markdown
+              {/* Sticky so the countdown stays on screen while the markdown
                   preview below it grows past the fold. */}
               <div className="sticky top-20 z-10">
                 <GenerationProgress
-                  stage="writing"
+                  stage={isParsing ? 'parsing' : 'writing'}
                   markdown={'markdown' in state ? state.markdown : ''}
-                  parseStats={null}
+                  parseStats={isParsing ? parseStats : null}
                   startedAt={stageStartedAt}
+                  scriptChars={script.length}
+                  fanOut={fanOut}
                 />
               </div>
               <div className="flex justify-end">
@@ -1715,35 +2070,19 @@ export function StoryboardWorkspace({ initialStoryboardId }: { initialStoryboard
                   <X className="h-3 w-3 mr-1" />Cancel
                 </Button>
               </div>
-              <WaitCard estimate="Writing the storyboard usually takes 2–4 minutes." />
-              <pre className="text-xs font-mono text-stone-600 bg-stone-50/60 rounded-xl p-4 overflow-auto max-h-[500px] whitespace-pre-wrap leading-relaxed border border-stone-100">
-                {'markdown' in state ? state.markdown : ''}
-                <span className="inline-block w-1.5 h-3 bg-stone-400 animate-pulse ml-0.5 align-middle" />
-              </pre>
-            </div>
-          )}
-
-          {/* Progress — parsing */}
-          {isParsing && (
-            <div className="space-y-3">
-              <GenerationProgress
-                stage="parsing"
-                markdown={'markdown' in state ? state.markdown : ''}
-                parseStats={parseStats}
-                startedAt={stageStartedAt}
-              />
-              <div className="flex justify-end">
-                <Button variant="ghost" size="sm" className="h-6 px-2 text-xs text-stone-400 hover:text-stone-600" onClick={cancelActive}>
-                  <X className="h-3 w-3 mr-1" />Cancel
-                </Button>
-              </div>
-              <WaitCard estimate="Shot breakdown usually takes 1–2 minutes." />
+              <WaitCard estimate="Good moment for a coffee." />
+              {isGenerating && (
+                <pre className="text-xs font-mono text-stone-600 bg-stone-50/60 rounded-xl p-4 overflow-auto max-h-[500px] whitespace-pre-wrap leading-relaxed border border-stone-100">
+                  {'markdown' in state ? state.markdown : ''}
+                  <span className="inline-block w-1.5 h-3 bg-stone-400 animate-pulse ml-0.5 align-middle" />
+                </pre>
+              )}
             </div>
           )}
 
           {/* Loaded — warnings + markdown */}
           {isLoaded && 'markdown' in state && (
-            <div className="space-y-3">
+            <div className="space-y-3" data-testid="board-loaded">
               {'warnings' in state && state.warnings.length > 0 && (
                 <div className="bg-amber-50/60 border border-amber-200/60 rounded-xl p-4 space-y-2">
                   <div className="flex items-start justify-between gap-3">

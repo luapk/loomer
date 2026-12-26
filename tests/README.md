@@ -46,6 +46,14 @@ npx prisma db push
 npm run test:e2e
 ```
 
+The writing tests (`writing.spec.ts`) run against a stand-in for the Anthropic
+API, `tests/e2e/fake-anthropic.ts`, which Playwright starts on port 3199. It
+covers the plumbing — parallel shot groups, retries, resume, the bible
+checkpoint — and says nothing about what a real model writes. If you point the
+suite at your own server with `E2E_BASE_URL`, start the stand-in yourself
+(`npx tsx tests/e2e/fake-anthropic.ts`) and run the app with
+`ANTHROPIC_BASE_URL=http://127.0.0.1:3199`.
+
 Playwright starts the dev server itself on port 3100 and sets the env it needs
 (`SESSION_SECRET`, an empty `ADMIN_EMAILS`, a deliberately invalid
 `GOOGLE_AI_API_KEY`). To run against an already-running server instead, set

@@ -7,8 +7,14 @@ import { defineConfig, devices } from '@playwright/test';
  * the credit gate, and validation. Image generation is never triggered — a
  * suite that bills Gemini on every CI run is a suite people switch off.
  *
+ * The writing pipeline is tested against a stand-in for the Anthropic API
+ * (tests/e2e/fake-anthropic.ts), started alongside the app. No request in
+ * this suite reaches a real model.
+ *
  * Needs a Postgres instance. See tests/README.md for the one-liner.
  */
+const FAKE_ANTHROPIC_PORT = process.env.FAKE_ANTHROPIC_PORT ?? '3199';
+
 export default defineConfig({
   testDir: './tests/e2e',
   // Ownership tests seed and read shared rows; serial keeps them honest.
@@ -44,7 +50,13 @@ export default defineConfig({
   // Reuse an already-running server locally; start one in CI.
   webServer: process.env.E2E_BASE_URL
     ? undefined
-    : {
+    : [{
+        command: 'npx tsx tests/e2e/fake-anthropic.ts',
+        url: `http://127.0.0.1:${FAKE_ANTHROPIC_PORT}/__health`,
+        reuseExistingServer: !process.env.CI,
+        timeout: 30_000,
+        env: { FAKE_ANTHROPIC_PORT },
+      }, {
         command: 'npx next dev --port 3100',
         url: 'http://127.0.0.1:3100/login',
         reuseExistingServer: !process.env.CI,
@@ -60,6 +72,10 @@ export default defineConfig({
           // never exercised. No request gets past the gate in these tests, so
           // the key is never actually used.
           GOOGLE_AI_API_KEY: 'e2e-not-a-real-key',
+          // Every Anthropic call goes to the stand-in. The key only has to
+          // be present; nothing checks it.
+          ANTHROPIC_API_KEY: 'e2e-not-a-real-key',
+          ANTHROPIC_BASE_URL: `http://127.0.0.1:${FAKE_ANTHROPIC_PORT}`,
         },
-      },
+      }],
 });
