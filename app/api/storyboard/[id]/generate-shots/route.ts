@@ -14,6 +14,7 @@ import { modelAspectRatio } from '@/src/lib/aspect-ratio';
 import { computeFrameInputs, shotConditioning } from '@/src/lib/frame-inputs';
 import { fetchImageAsBase64, renderShotImage, type LoadedImage } from '@/src/lib/shot-render';
 import { buildScreenBindingLine } from '@/src/lib/screen-binding';
+import { pickSceneMaster, renderOrder, usesSceneMaster } from '@/src/lib/scene-master';
 
 export const dynamic = 'force-dynamic';
 export const maxDuration = 800;
@@ -70,7 +71,7 @@ export async function POST(
   const db = getDb();
   const storyboard = await db.storyboard.findUnique({
     where: { id },
-    select: { parsed_json: true, image_model: true, render_style: true, style_ref_url: true, style_id: true },
+    select: { parsed_json: true, image_model: true, render_style: true, style_ref_url: true, style_id: true, scene_master: true },
   });
   if (!storyboard) {
     return new Response(JSON.stringify({ error: 'Storyboard not found' }), { status: 404 });
@@ -87,6 +88,7 @@ export async function POST(
   const parsed = storyboard.parsed_json as unknown as ParsedStoryboard;
   const model = storyboard.image_model ?? 'gemini-2.5-flash-image';
   const renderStyle = storyboard.render_style;
+  const useMaster = usesSceneMaster(renderStyle, storyboard.scene_master);
 
   const refStills = await getReferenceStills(db, id);
   const selectedRefUrl = (entityId: string): string | null =>
@@ -249,12 +251,20 @@ export async function POST(
         const runScene = async (scene: ParsedStoryboard['shots']) => {
             let prevShotUrl: string | null = null;
 
-            for (const shot of scene) {
+            // With the scene-master option on, the scene's widest shot goes
+            // first and its frame is given to the others as a layout guide.
+            const master = useMaster ? pickSceneMaster(scene) : null;
+            let masterUrl: string | null = null;
+            let masterImage: LoadedImage | null = null;
+
+            for (const shot of useMaster ? renderOrder(scene) : scene) {
               const shotKey = String(shot.shot_number);
+              const isMaster = master?.shot_number === shot.shot_number;
 
               // Skip shots that completed in a previous run.
               if (shotKeyFrames[shotKey]?.status === 'done') {
                 prevShotUrl = shotKeyFrames[shotKey]?.url ?? null;
+                if (isMaster) masterUrl = prevShotUrl;
                 send({
                   type: 'shot_done', shotNumber: shot.shot_number, url: shotKeyFrames[shotKey]?.url ?? '', durationMs: 0, skipped: true,
                   history: shotKeyFrames[shotKey]?.history ?? [], inputs: shotKeyFrames[shotKey]?.inputs ?? null,
@@ -323,10 +333,16 @@ export async function POST(
                 const prevFrame = renderStyle === 'WATERCOLOUR_SKETCH' && prevShotUrl
                   ? await fetchImageAsBase64(prevShotUrl)
                   : null;
+                // A master that failed to render or load leaves the rest of
+                // the scene rendered as it always was.
+                if (master && !isMaster && masterUrl && !masterImage) {
+                  masterImage = await fetchImageAsBase64(masterUrl);
+                }
+                const geographyRef = master && !isMaster ? masterImage : null;
                 const img = await renderShotImage({
                   ai, model, prompt, styleDeclaration,
                   conditioning: conditioningEntities,
-                  prevFrame, styleRefImages, screenBinding,
+                  prevFrame, geographyRef, styleRefImages, screenBinding,
                   aspectRatio: modelAspectRatio(parsed.style_lock.aspect_ratio),
                 });
 
@@ -361,6 +377,7 @@ export async function POST(
                   styleKey: storyboard.style_id ?? null,
                   refUrl: (entityId) => (cachedImage(entityId) ? selectedRefUrl(entityId) : null),
                   excluded: leftOut,
+                  geography: geographyRef ? masterUrl : null,
                 });
                 shotKeyFrames[shotKey] = { status: 'done', url: blob.url, history, inputs };
                 framesRendered += 1;
@@ -368,6 +385,7 @@ export async function POST(
 
                 send({ type: 'shot_done', shotNumber: shot.shot_number, url: blob.url, durationMs, history, inputs });
                 prevShotUrl = blob.url;
+                if (isMaster) masterUrl = blob.url;
               } catch (err) {
                 const message = err instanceof Error ? err.message : String(err);
                 const durationMs = Date.now() - shotStart;

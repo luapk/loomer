@@ -78,6 +78,9 @@ model Storyboard {
   status          StoryboardStatus @default(DRAFT)
   render_style      RenderStyle      @default(PHOTOREAL)
   image_model       String?
+  // Photoreal only: render each scene's widest shot first and give it to the
+  // scene's other frames as a layout guide (see src/lib/scene-master.ts).
+  scene_master      Boolean          @default(false)
   // LEGACY: superseded by ReferenceStill / ShotFrame rows. Kept read-only for
   // lazy backfill of pre-normalization storyboards; never written anymore.
   reference_stills  Json?

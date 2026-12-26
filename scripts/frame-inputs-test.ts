@@ -112,6 +112,22 @@ check('an excluded frame is current against its own exclusion', staleReasons(exc
 const override = computeFrameInputs(ctx({ promptOverride: 'Something else entirely.' }));
 check('the prompt actually sent is what is hashed', override.prompt !== base.prompt);
 
+// ── Scene master ──
+const laidOut = computeFrameInputs(ctx({ geography: 'https://b/wide-1.png' }));
+check('the master a frame was laid out against is recorded', laidOut.geo === 'https://b/wide-1.png');
+check('no master, nothing recorded', !('geo' in base));
+check('a re-rendered master flags the frames that used it',
+  staleReasons(laidOut, computeFrameInputs(ctx({ geography: 'https://b/wide-2.png' }))).some((r) => r.kind === 'master'));
+check('the same master is not a reason', staleReasons(laidOut, computeFrameInputs(ctx({ geography: 'https://b/wide-1.png' }))).length === 0);
+check('switching the option on does not flag old frames', staleReasons(base, laidOut).length === 0);
+check('switching it off does not either', staleReasons(laidOut, base).length === 0);
+check('the master reason has words', describeStaleReason({ kind: 'master' }, (id) => id).includes('wide shot'));
+
+// ── Kept variations ──
+const noted = computeFrameInputs(ctx({ note: true, noteIds: ['low', 'tighter'] }));
+check('a one-off note records what it was made of', noted.note === true && noted.noteIds?.join() === 'low,tighter');
+check('ids without a note are not recorded', !('noteIds' in computeFrameInputs(ctx({ noteIds: ['low'] }))));
+
 console.log(
   fail === 0
     ? `\x1b[32m  ✔ ${pass}/${pass + fail} frame input tests passed\x1b[0m`

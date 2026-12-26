@@ -36,6 +36,8 @@ export type FrameInputs = {
   note?: boolean;
   /** Which variations that note was made of, so they can be kept. */
   noteIds?: string[];
+  /** The scene-master frame this render was laid out against, if any. */
+  geo?: string;
 };
 
 /** cyrb53 — a fast, well-distributed string hash. Not cryptographic; it only has to notice change. */
@@ -98,6 +100,8 @@ export interface FrameInputContext {
   promptOverride?: string;
   note?: boolean;
   noteIds?: string[];
+  /** URL of the scene-master frame given as a layout guide. */
+  geography?: string | null;
 }
 
 export function computeFrameInputs({
@@ -111,6 +115,7 @@ export function computeFrameInputs({
   promptOverride,
   note,
   noteIds,
+  geography,
 }: FrameInputContext): FrameInputs {
   const { primary, secondaryProps } = shotConditioning(parsed, shot, excluded);
   const refs: Record<string, string> = {};
@@ -145,6 +150,7 @@ export function computeFrameInputs({
     ...(excluded.length > 0 ? { excluded: [...excluded].sort() } : {}),
     ...(note ? { note: true } : {}),
     ...(note && noteIds && noteIds.length > 0 ? { noteIds } : {}),
+    ...(geography ? { geo: geography } : {}),
   };
 }
 
@@ -152,6 +158,7 @@ export type StaleReason =
   | { kind: 'prompt' }
   | { kind: 'style' }
   | { kind: 'aspect' }
+  | { kind: 'master' }
   | { kind: 'ref_changed'; entityId: string }
   | { kind: 'ref_added'; entityId: string }
   | { kind: 'ref_removed'; entityId: string };
@@ -174,6 +181,10 @@ export function staleReasons(
   if (stored.prompt !== current.prompt) reasons.push({ kind: 'prompt' });
   if (stored.style !== current.style) reasons.push({ kind: 'style' });
   if (stored.aspect !== current.aspect) reasons.push({ kind: 'aspect' });
+  // Only when this frame was laid out against a master that has since been
+  // re-rendered. Switching the option on or off is not a reason: it does not
+  // make the frames already on the board wrong.
+  if (stored.geo && current.geo && stored.geo !== current.geo) reasons.push({ kind: 'master' });
   for (const [entityId, url] of Object.entries(current.refs)) {
     const before = stored.refs[entityId];
     if (before === undefined) reasons.push({ kind: 'ref_added', entityId });
@@ -191,6 +202,7 @@ export function describeStaleReason(reason: StaleReason, nameOf: (entityId: stri
     case 'prompt': return 'The frame description, camera grammar or story state changed.';
     case 'style': return 'The visual style changed.';
     case 'aspect': return 'The frame shape changed.';
+    case 'master': return 'The scene’s wide shot was re-rendered after this frame used it as a layout guide.';
     case 'ref_changed': return `${nameOf(reason.entityId)} has a different reference image.`;
     case 'ref_added': return `${nameOf(reason.entityId)} now has a reference image.`;
     case 'ref_removed': return `${nameOf(reason.entityId)} no longer has a reference image.`;

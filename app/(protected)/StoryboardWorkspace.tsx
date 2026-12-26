@@ -53,6 +53,7 @@ import type { ShotKeyFrames } from '@/app/api/storyboard/[id]/generate-shots/rou
 import type { ContinuityIssue, ContinuityCheckResult } from '@/app/api/storyboard/[id]/check-continuity/route';
 import { FrameEditor, type BoardChange } from './FrameEditor';
 import { cutNotes, type CutNote } from '@/src/lib/frame-edit';
+import { masterFor, usesSceneMaster } from '@/src/lib/scene-master';
 
 type RenderStyle = 'PHOTOREAL' | 'WATERCOLOUR_SKETCH' | 'STYLE_REF';
 
@@ -107,6 +108,8 @@ export function StoryboardWorkspace({ initialStoryboardId }: { initialStoryboard
   const [state, setState] = useState<State>({ phase: 'empty' });
 
   const [renderStyle, setRenderStyle] = useState<RenderStyle>('PHOTOREAL');
+  // Photoreal only: lay each scene's frames out against its wide shot.
+  const [sceneMaster, setSceneMaster] = useState(false);
   const [imageModel, setImageModel] = useState<string>('gemini-2.5-flash-image');
   const [availableModels, setAvailableModels] = useState<ImageModel[]>([]);
   const [modelsLoading, setModelsLoading] = useState(false);
@@ -283,6 +286,7 @@ export function StoryboardWorkspace({ initialStoryboardId }: { initialStoryboard
         parsed_json: unknown;
         status: string;
         render_style: RenderStyle;
+        scene_master?: boolean;
         style_id: string | null;
         voice_overs?: VoiceOver[];
         vo_voice?: string | null;
@@ -296,6 +300,7 @@ export function StoryboardWorkspace({ initialStoryboardId }: { initialStoryboard
         continuity_report: unknown;
       }) => {
         if (data.render_style) setRenderStyle(data.render_style);
+        setSceneMaster(Boolean(data.scene_master));
         if (data.style_id) setStyleId(data.style_id);
         if (data.voice_overs) setVoiceOvers(data.voice_overs);
         if (data.vo_voice) setSavedVoice(data.vo_voice);
@@ -565,7 +570,7 @@ export function StoryboardWorkspace({ initialStoryboardId }: { initialStoryboard
     await fetch(`/api/storyboard/${id}/settings`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ render_style: renderStyle, image_model: imageModel, style_id: styleId }),
+      body: JSON.stringify({ render_style: renderStyle, image_model: imageModel, style_id: styleId, scene_master: sceneMaster }),
     });
 
     setRefsStartedAt(Date.now());
@@ -697,7 +702,7 @@ export function StoryboardWorkspace({ initialStoryboardId }: { initialStoryboard
     await fetch(`/api/storyboard/${id}/settings`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ render_style: renderStyle, image_model: imageModel, style_id: styleId }),
+      body: JSON.stringify({ render_style: renderStyle, image_model: imageModel, style_id: styleId, scene_master: sceneMaster }),
     });
 
     // Auto-sync shot prompts from any reference that changed since the last
@@ -1467,6 +1472,13 @@ export function StoryboardWorkspace({ initialStoryboardId }: { initialStoryboard
   const staleByShot = useMemo(() => {
     const out: Record<string, StaleReason[]> = {};
     if (!parsedForStale?.shots) return out;
+    // The wide shot a frame would be laid out against if rendered now.
+    const masterUrlFor = (shotNumber: number): string | null => {
+      if (!usesSceneMaster(renderStyle, sceneMaster)) return null;
+      const master = masterFor(parsedForStale.shots, shotNumber);
+      const masterFrame = master ? shotKeyFrames[String(master.shot_number)] : undefined;
+      return masterFrame?.status === 'done' ? masterFrame.url : null;
+    };
     for (const shot of parsedForStale.shots) {
       const frame = shotKeyFrames[String(shot.shot_number)];
       if (frame?.status !== 'done' || !frame.inputs) continue;
@@ -1480,6 +1492,7 @@ export function StoryboardWorkspace({ initialStoryboardId }: { initialStoryboard
           // What the board leaves out now — not what this render left out —
           // so taking a prop out, or putting one back, flags the frame.
           excluded: frame.excluded ?? [],
+          geography: masterUrlFor(shot.shot_number),
           refUrl: (entityId) => refStills[entityId]?.selected ?? null,
         });
         const reasons = staleReasons(frame.inputs, current);
@@ -1487,7 +1500,7 @@ export function StoryboardWorkspace({ initialStoryboardId }: { initialStoryboard
       } catch { /* a malformed legacy shot must not break the board */ }
     }
     return out;
-  }, [parsedForStale, shotKeyFrames, refStills, renderStyle, styleId]);
+  }, [parsedForStale, shotKeyFrames, refStills, renderStyle, styleId, sceneMaster]);
   // Cuts the shot list itself says are worth a look. Cheap, and it is what
   // surfaces an edit to one frame that clashes with the frame next to it.
   const cutNotesByShot = useMemo(() => {
@@ -1898,6 +1911,29 @@ export function StoryboardWorkspace({ initialStoryboardId }: { initialStoryboard
                   {state.phase === 'refs_done' || state.phase === 'generating_shots' || state.phase === 'shots_done'
                     ? 'Redo stills' : 'Generate stills'}
                 </Button>
+              )}
+
+              {/* Scene master — photoreal only, and off unless asked for */}
+              {renderStyle === 'PHOTOREAL' && hasAnyApproved && !shotsGenerating
+                && (state.phase === 'refs_done' || state.phase === 'shots_done') && (
+                <label
+                  className="flex items-start gap-2 text-xs text-stone-600 max-w-md cursor-pointer"
+                  title="Each scene's widest shot is rendered first and shown to the model when it renders the scene's other frames, so the room stays laid out the same way. Scenes with no wide shot are unaffected."
+                >
+                  <input
+                    type="checkbox"
+                    className="mt-0.5"
+                    checked={sceneMaster}
+                    onChange={(e) => setSceneMaster(e.target.checked)}
+                    data-testid="scene-master-toggle"
+                  />
+                  <span>
+                    Hold each scene&rsquo;s layout to its wide shot
+                    <span className="block text-stone-400">
+                      Experimental. Applies to frames rendered from now on; try it on one scene before a whole board.
+                    </span>
+                  </span>
+                </label>
               )}
 
               {/* Generate boards — only once some refs are approved */}

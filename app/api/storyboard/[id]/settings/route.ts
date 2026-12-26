@@ -10,6 +10,7 @@ const BodySchema = z.object({
   image_model: z.string().min(1),
   // Named style backing STYLE_REF mode. Null clears it.
   style_id: z.string().nullable().optional(),
+  scene_master: z.boolean().optional(),
 });
 
 export async function POST(
@@ -53,6 +54,7 @@ export async function POST(
         render_style: parsed.data.render_style,
         image_model: parsed.data.image_model,
         ...(parsed.data.style_id !== undefined ? { style_id: parsed.data.style_id } : {}),
+        ...(parsed.data.scene_master !== undefined ? { scene_master: parsed.data.scene_master } : {}),
       },
     });
   } catch (err) {

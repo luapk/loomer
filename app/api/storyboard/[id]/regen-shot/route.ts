@@ -13,6 +13,7 @@ import { buildShotPrompt, buildStyleDeclaration } from '@/src/lib/shot-prompt';
 import { modelAspectRatio } from '@/src/lib/aspect-ratio';
 import { computeFrameInputs, shotConditioning } from '@/src/lib/frame-inputs';
 import { variationIdsForPrompts } from '@/src/lib/frame-edit';
+import { masterFor, usesSceneMaster } from '@/src/lib/scene-master';
 import { fetchImageAsBase64, renderShotImage, type LoadedImage } from '@/src/lib/shot-render';
 import { buildScreenBindingLine } from '@/src/lib/screen-binding';
 
@@ -63,7 +64,7 @@ export async function POST(
   const db = getDb();
   const storyboard = await db.storyboard.findUnique({
     where: { id },
-    select: { parsed_json: true, image_model: true, render_style: true, style_ref_url: true, style_id: true },
+    select: { parsed_json: true, image_model: true, render_style: true, style_ref_url: true, style_id: true, scene_master: true },
   });
   if (!storyboard) {
     return NextResponse.json({ error: 'Storyboard not found' }, { status: 404 });
@@ -210,6 +211,24 @@ export async function POST(
   const refundCharge = (note: string) =>
     refund(db, auth, chargedCredits, { storyboardId: id, note }).catch(() => { /* best effort */ });
 
+  // The scene's wide shot as a layout guide, when the board has that switched
+  // on and this isn't the wide shot itself.
+  let masterUrl: string | null = null;
+  let geographyRef: LoadedImage | null = null;
+  if (usesSceneMaster(renderStyle, storyboard.scene_master)) {
+    const master = masterFor(parsed.shots, shotNumber);
+    if (master) {
+      const masterFrame = await db.shotFrame.findUnique({
+        where: { storyboard_id_shot_number: { storyboard_id: id, shot_number: master.shot_number } },
+        select: { status: true, url: true },
+      });
+      if (masterFrame?.status === 'done' && masterFrame.url) {
+        masterUrl = masterFrame.url;
+        geographyRef = await fetchImageAsBase64(masterUrl);
+      }
+    }
+  }
+
   let img: { data: string; mimeType: string } | null;
   const failedRefNames = new Set<string>();
   try {
@@ -222,7 +241,7 @@ export async function POST(
     );
     for (const e of loaded) if (e.img === null) failedRefNames.add(e.name);
     img = await renderShotImage({
-      ai, model, prompt, styleDeclaration, conditioning, styleRefImages, screenBinding,
+      ai, model, prompt, styleDeclaration, conditioning, styleRefImages, screenBinding, geographyRef,
       aspectRatio: modelAspectRatio(parsed.style_lock.aspect_ratio),
     });
   } catch (err) {
@@ -266,6 +285,7 @@ export async function POST(
     promptOverride: keyFrameText,
     note: variations.length > 0,
     noteIds: variationIdsForPrompts(variations),
+    geography: geographyRef ? masterUrl : null,
   });
   await upsertShotFrame(db, id, shotNumber, { status: 'done', url: blob.url, history, inputs });
 

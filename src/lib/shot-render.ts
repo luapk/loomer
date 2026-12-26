@@ -15,6 +15,8 @@ import { Modality, type GoogleGenAI } from '@google/genai';
 import { conditioningLabel } from './entity-labels';
 import { isAspectConfigRejection } from './aspect-ratio';
 
+import { GEOGRAPHY_REFERENCE_NOTE } from './scene-master';
+
 export type LoadedImage = { data: string; mimeType: string };
 
 /** Fetches an image for conditioning. A failed fetch yields null rather than failing the shot. */
@@ -45,6 +47,8 @@ export interface RenderShotInput {
    * its content instead of reading it for positions.
    */
   prevFrame?: LoadedImage | null;
+  /** The scene's wide shot, as a guide to where things are — see scene-master.ts. */
+  geographyRef?: LoadedImage | null;
   /** Look-only images for STYLE_REF mode. */
   styleRefImages?: LoadedImage[];
   /** Ties each identity reference to one person on screen — see screen-binding.ts. */
@@ -75,6 +79,7 @@ export async function renderShotImage({
   styleDeclaration,
   conditioning,
   prevFrame = null,
+  geographyRef = null,
   styleRefImages = [],
   screenBinding = null,
   aspectRatio = null,
@@ -94,6 +99,11 @@ export async function renderShotImage({
   if (prevFrame) {
     parts.push({ text: SPATIAL_REFERENCE_NOTE });
     parts.push({ inlineData: { data: prevFrame.data, mimeType: prevFrame.mimeType } });
+  }
+
+  if (geographyRef) {
+    parts.push({ text: GEOGRAPHY_REFERENCE_NOTE });
+    parts.push({ inlineData: { data: geographyRef.data, mimeType: geographyRef.mimeType } });
   }
 
   if (conditioning.length > 0) {
