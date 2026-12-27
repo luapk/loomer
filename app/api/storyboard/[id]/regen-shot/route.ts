@@ -11,7 +11,7 @@ import type { ParsedStoryboard } from '@/src/schema/storyboard';
 import { buildStoryStateLine } from '@/src/lib/shot-state';
 import { buildShotPrompt, buildStyleDeclaration } from '@/src/lib/shot-prompt';
 import { modelAspectRatio } from '@/src/lib/aspect-ratio';
-import { computeFrameInputs, shotConditioning } from '@/src/lib/frame-inputs';
+import { computeFrameInputs, shotConditioning, attachedReferences } from '@/src/lib/frame-inputs';
 import { variationIdsForPrompts } from '@/src/lib/frame-edit';
 import { masterFor, usesSceneMaster } from '@/src/lib/scene-master';
 import { fetchImageAsBase64, renderShotImage, type LoadedImage } from '@/src/lib/shot-render';
@@ -105,6 +105,13 @@ export async function POST(
     ...parsed.props.map((p) => ({ id: p.id, prompt: p.name })),
   ]);
 
+  // Left out for this render (the request) or for good (the frame's record).
+  const frameRow = await db.shotFrame.findUnique({
+    where: { storyboard_id_shot_number: { storyboard_id: id, shot_number: shotNumber } },
+    select: { excluded: true },
+  });
+  const excluded = new Set([...(excludedEntityIds ?? []), ...(frameRow?.excluded ?? [])]);
+
   // Build prompt — use override text if provided, otherwise the storyboard key frame prompt.
   // Style prefix always comes first; Director's note variations are appended regardless.
   const editedPrompt = overridePrompt?.trim() ?? '';
@@ -119,7 +126,7 @@ export async function POST(
     styleLock: parsed.style_lock,
     shotNumber: shot.shot_number,
     grammar: grammarForRegen,
-    storyState: buildStoryStateLine(parsed, shot),
+    storyState: buildStoryStateLine(parsed, shot, { excluded, prompt: keyFrameText }),
   });
   if (variations.length > 0) {
     // For OTS / dirty-single variations, inject the shot's character names so the model
@@ -147,27 +154,40 @@ export async function POST(
   const selectedRefUrl = (entityId: string): string | null =>
     refStills[entityId]?.selected ?? null;
 
-  // Left out for this render (the request) or for good (the frame's record).
-  const frameRow = await db.shotFrame.findUnique({
-    where: { storyboard_id_shot_number: { storyboard_id: id, shot_number: shotNumber } },
-    select: { excluded: true },
-  });
-  const excluded = new Set([...(excludedEntityIds ?? []), ...(frameRow?.excluded ?? [])]);
-  const conditioningIds = shotConditioning(parsed, shot, excluded);
-  const visibleCharacterIds = conditioningIds.characters;
-  const toEntity = (entityId: string) => {
-    const url = selectedRefUrl(entityId);
-    return url ? { name: entityVisualLabels[entityId] ?? entityNames[entityId] ?? entityId, url } : null;
-  };
-  const isEntity = (e: { name: string; url: string } | null): e is { name: string; url: string } => e !== null;
-  const primaryEntities = conditioningIds.primary.map(toEntity).filter(isEntity);
-  const secondaryEntities = conditioningIds.secondaryProps.map(toEntity).filter(isEntity);
+  // The scene's wide shot as a layout guide, when the board has that switched
+  // on and this isn't the wide shot itself.
+  let masterUrl: string | null = null;
+  let geographyRef: LoadedImage | null = null;
+  if (usesSceneMaster(renderStyle, storyboard.scene_master)) {
+    const master = masterFor(parsed.shots, shotNumber);
+    if (master) {
+      const masterFrame = await db.shotFrame.findUnique({
+        where: { storyboard_id_shot_number: { storyboard_id: id, shot_number: master.shot_number } },
+        select: { status: true, url: true },
+      });
+      if (masterFrame?.status === 'done' && masterFrame.url) {
+        masterUrl = masterFrame.url;
+        geographyRef = await fetchImageAsBase64(masterUrl);
+      }
+    }
+  }
 
-  const conditioningEntities = [...primaryEntities, ...secondaryEntities];
+  // Only what this frame shows, within the model's budget for references.
+  const visibleCharacterIds = shotConditioning(parsed, shot, excluded, keyFrameText).characters;
+  const conditioningEntities = attachedReferences({
+    parsed, shot, model, excluded, prompt: keyFrameText,
+    refUrl: selectedRefUrl,
+    geography: geographyRef ? masterUrl : null,
+  }).map(({ id: entityId, url }) => ({
+    id: entityId,
+    name: entityVisualLabels[entityId] ?? entityNames[entityId] ?? entityId,
+    url,
+  }));
+  const attachedIds = new Set(conditioningEntities.map((e) => e.id));
 
   // Only characters whose reference actually got attached can be bound to a
   // position — naming a reference that isn't there would point at nothing.
-  const boundCharacterIds = visibleCharacterIds.filter((cid) => selectedRefUrl(cid));
+  const boundCharacterIds = visibleCharacterIds.filter((cid) => attachedIds.has(cid));
   const screenBinding = buildScreenBindingLine(
     boundCharacterIds,
     (cid) => conditioningLabel(entityVisualLabels[cid] ?? entityNames[cid] ?? cid),
@@ -210,24 +230,6 @@ export async function POST(
   }
   const refundCharge = (note: string) =>
     refund(db, auth, chargedCredits, { storyboardId: id, note }).catch(() => { /* best effort */ });
-
-  // The scene's wide shot as a layout guide, when the board has that switched
-  // on and this isn't the wide shot itself.
-  let masterUrl: string | null = null;
-  let geographyRef: LoadedImage | null = null;
-  if (usesSceneMaster(renderStyle, storyboard.scene_master)) {
-    const master = masterFor(parsed.shots, shotNumber);
-    if (master) {
-      const masterFrame = await db.shotFrame.findUnique({
-        where: { storyboard_id_shot_number: { storyboard_id: id, shot_number: master.shot_number } },
-        select: { status: true, url: true },
-      });
-      if (masterFrame?.status === 'done' && masterFrame.url) {
-        masterUrl = masterFrame.url;
-        geographyRef = await fetchImageAsBase64(masterUrl);
-      }
-    }
-  }
 
   let img: { data: string; mimeType: string } | null;
   const failedRefNames = new Set<string>();

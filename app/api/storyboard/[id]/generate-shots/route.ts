@@ -11,7 +11,7 @@ import type { ParsedStoryboard } from '@/src/schema/storyboard';
 import { buildStoryStateLine } from '@/src/lib/shot-state';
 import { buildShotPrompt, buildStyleDeclaration } from '@/src/lib/shot-prompt';
 import { modelAspectRatio } from '@/src/lib/aspect-ratio';
-import { computeFrameInputs, shotConditioning } from '@/src/lib/frame-inputs';
+import { computeFrameInputs, shotConditioning, attachedReferences } from '@/src/lib/frame-inputs';
 import { fetchImageAsBase64, renderShotImage, type LoadedImage } from '@/src/lib/shot-render';
 import { buildScreenBindingLine } from '@/src/lib/screen-binding';
 import { pickSceneMaster, renderOrder, usesSceneMaster } from '@/src/lib/scene-master';
@@ -284,13 +284,15 @@ export async function POST(
               shotKeyFrames[shotKey] = { status: 'generating', url: null, history: priorHistory };
 
               try {
+                // Entities the user took out of this frame stay out on a board run.
+                const leftOut = excludedByShot[shotKey] ?? [];
                 const prompt = buildShotPrompt({
                   keyFramePrompt: shot.key_frame_prompt,
                   renderStyle,
                   styleLock: parsed.style_lock,
                   shotNumber: shot.shot_number,
                   grammar: shot.grammar,
-                  storyState: buildStoryStateLine(parsed, shot),
+                  storyState: buildStoryStateLine(parsed, shot, { excluded: leftOut }),
                 });
                 const styleDeclaration = buildStyleDeclaration(
                   renderStyle,
@@ -300,27 +302,31 @@ export async function POST(
                   styleSummary,
                 );
 
-                // Primary: entities explicitly in this shot's continuity.
-                // Secondary: props with an approved ref that aren't in this shot's
-                // explicit continuity (packshots, hero products, always-present items).
-                // Entities the user took out of this frame stay out on a board run.
-                const leftOut = excludedByShot[shotKey] ?? [];
-                const conditioning = shotConditioning(parsed, shot, leftOut);
-                const visibleCharacterIds = conditioning.characters;
-                const toEntity = (entityId: string) => {
-                  const img = cachedImage(entityId);
-                  return img ? { name: entityVisualLabels[entityId] ?? entityNames[entityId] ?? entityId, img } : null;
-                };
-                const isEntity = (e: { name: string; img: LoadedImage } | null): e is { name: string; img: LoadedImage } => e !== null;
-                const primaryEntities = conditioning.primary.map(toEntity).filter(isEntity);
-                const secondaryEntities = conditioning.secondaryProps.map(toEntity).filter(isEntity);
+                // A master that failed to render or load leaves the rest of
+                // the scene rendered as it always was.
+                if (master && !isMaster && masterUrl && !masterImage) {
+                  masterImage = await fetchImageAsBase64(masterUrl);
+                }
+                const geographyRef = master && !isMaster ? masterImage : null;
 
-                const conditioningEntities = [...primaryEntities, ...secondaryEntities];
+                // Only who and what this frame shows, within the model's budget
+                // for references. A still that failed to load takes no slot.
+                const visibleCharacterIds = shotConditioning(parsed, shot, leftOut).characters;
+                const conditioningEntities = attachedReferences({
+                  parsed, shot, model, excluded: leftOut,
+                  refUrl: (entityId) => (cachedImage(entityId) ? selectedRefUrl(entityId) : null),
+                  geography: geographyRef ? masterUrl : null,
+                }).map(({ id: entityId }) => ({
+                  id: entityId,
+                  name: entityVisualLabels[entityId] ?? entityNames[entityId] ?? entityId,
+                  img: cachedImage(entityId)!,
+                }));
+                const attachedIds = new Set(conditioningEntities.map((e) => e.id));
 
                 // Only characters whose reference actually got attached can be
                 // bound to a position — naming a reference that isn't there
                 // would point the model at nothing.
-                const boundCharacterIds = visibleCharacterIds.filter((cid) => cachedImage(cid));
+                const boundCharacterIds = visibleCharacterIds.filter((cid) => attachedIds.has(cid));
                 const screenBinding = buildScreenBindingLine(
                   boundCharacterIds,
                   (cid) => conditioningLabel(entityVisualLabels[cid] ?? entityNames[cid] ?? cid),
@@ -333,12 +339,6 @@ export async function POST(
                 const prevFrame = renderStyle === 'WATERCOLOUR_SKETCH' && prevShotUrl
                   ? await fetchImageAsBase64(prevShotUrl)
                   : null;
-                // A master that failed to render or load leaves the rest of
-                // the scene rendered as it always was.
-                if (master && !isMaster && masterUrl && !masterImage) {
-                  masterImage = await fetchImageAsBase64(masterUrl);
-                }
-                const geographyRef = master && !isMaster ? masterImage : null;
                 const img = await renderShotImage({
                   ai, model, prompt, styleDeclaration,
                   conditioning: conditioningEntities,

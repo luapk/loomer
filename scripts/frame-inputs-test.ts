@@ -2,6 +2,8 @@
 import {
   hashText,
   shotConditioning,
+  attachedReferences,
+  referenceBudget,
   computeFrameInputs,
   staleReasons,
   describeStaleReason,
@@ -55,14 +57,41 @@ check('hash is stable', hashText('abc') === hashText('abc'));
 check('hash notices a change', hashText('abc') !== hashText('abd'));
 
 const cond = shotConditioning(parsed, shot);
-check('voice-over is never conditioned', !cond.characters.includes('CHAR-NARRATOR') && !cond.primary.includes('CHAR-NARRATOR'));
-check('continuity entities are primary', ['CHAR-VINNIE', 'LOC-BASEMENT', 'PROP-ROPE'].every((id) => cond.primary.includes(id)));
-check('other props ride along', cond.secondaryProps.length === 1 && cond.secondaryProps[0] === 'PROP-PLIERS');
-const condEx = shotConditioning(parsed, shot, ['PROP-PLIERS', 'CHAR-VINNIE']);
-check('excluded entities drop out', condEx.secondaryProps.length === 0 && !condEx.primary.includes('CHAR-VINNIE') && !condEx.characters.includes('CHAR-VINNIE'));
+check('voice-over is never conditioned', !cond.characters.includes('CHAR-NARRATOR'));
+check('the place is recorded', cond.location === 'LOC-BASEMENT');
+check('a prop the Bible puts on him is in frame', cond.props.join() === 'PROP-ROPE', cond.props.join());
+check('a prop the frame does not show does not ride along', !cond.props.includes('PROP-PLIERS'));
+const condEx = shotConditioning(parsed, shot, ['PROP-ROPE', 'CHAR-VINNIE', 'LOC-BASEMENT']);
+check('excluded entities drop out', condEx.props.length === 0 && condEx.characters.length === 0 && condEx.location === null);
+
+// ── The reference budget ──
+const crowd = {
+  ...parsed,
+  characters: ['A', 'B', 'C'].map((x) => ({ id: `CHAR-${x}`, name: x })),
+  props: ['KEY', 'LAMP', 'BOOK'].map((x) => ({ id: `PROP-${x}`, name: x, state_transitions: null })),
+} as unknown as ParsedStoryboard;
+const crowdShot = (scale: string) => ({
+  ...shot, grammar: { ...grammar, scale }, key_frame_prompt: 'Three people around a key, a lamp and a book.',
+  continuity: { ...shot.continuity, characters: ['CHAR-A', 'CHAR-B', 'CHAR-C'], props_persisting: ['PROP-KEY', 'PROP-LAMP', 'PROP-BOOK'] },
+}) as ParsedStoryboard['shots'][number];
+const all = () => 'https://b/x.png';
+const ids = (list: { id: string }[]) => list.map((r) => r.id).join();
+check('flash carries four', referenceBudget('gemini-2.5-flash-image') === 4 && referenceBudget('gemini-3.1-flash-image-preview') === 4);
+check('pro carries more', referenceBudget('gemini-3-pro-image-preview') === 6);
+check('a wide keeps people and the place',
+  ids(attachedReferences({ parsed: crowd, shot: crowdShot('WS'), refUrl: all, model: 'gemini-2.5-flash-image' })) === 'CHAR-A,CHAR-B,CHAR-C,LOC-BASEMENT');
+check('a close shot keeps people and a prop over the place',
+  ids(attachedReferences({ parsed: crowd, shot: crowdShot('CU'), refUrl: all, model: 'gemini-2.5-flash-image' })) === 'CHAR-A,CHAR-B,CHAR-C,PROP-KEY');
+check('pro fits more, still in people, place, things order',
+  ids(attachedReferences({ parsed: crowd, shot: crowdShot('WS'), refUrl: all, model: 'gemini-3-pro-image-preview' })) === 'CHAR-A,CHAR-B,CHAR-C,LOC-BASEMENT,PROP-KEY,PROP-LAMP');
+check('a scene wide shot takes a slot and the place goes last',
+  ids(attachedReferences({ parsed: crowd, shot: crowdShot('WS'), refUrl: all, model: 'gemini-2.5-flash-image', geography: 'https://b/wide.png' })) === 'CHAR-A,CHAR-B,CHAR-C');
+check('an entity with no still takes no slot',
+  ids(attachedReferences({ parsed: crowd, shot: crowdShot('WS'), refUrl: (id) => (id === 'CHAR-B' ? null : 'u'), model: 'gemini-2.5-flash-image' })) === 'CHAR-A,CHAR-C,LOC-BASEMENT,PROP-KEY');
 
 const base = computeFrameInputs(ctx());
-check('refs recorded per entity', Object.keys(base.refs).length === 4);
+check('refs recorded for what is in frame', Object.keys(base.refs).sort().join() === 'CHAR-VINNIE,LOC-BASEMENT,PROP-ROPE');
+check('the record says which rules made it', base.rule === 2);
 check('aspect recorded as the model canvas', base.aspect === '21:9');
 check('same board yields no reasons', staleReasons(base, computeFrameInputs(ctx())).length === 0);
 check('frames without a record are not judged', staleReasons(null, base).length === 0);
@@ -105,8 +134,14 @@ check('a frame shape change is noticed', staleReasons(base, computeFrameInputs(c
 
 check('a model change alone is not staleness', staleReasons(base, computeFrameInputs(ctx({ model: 'gemini-3-pro-image-preview' }))).length === 0);
 
-const excluded = computeFrameInputs(ctx({ excluded: ['PROP-PLIERS'] }));
-check('an exclusion is recorded and honoured', excluded.excluded?.[0] === 'PROP-PLIERS' && excluded.refs['PROP-PLIERS'] === undefined);
+const excluded = computeFrameInputs(ctx({ excluded: ['PROP-ROPE'] }));
+check('an exclusion is recorded and honoured', excluded.excluded?.[0] === 'PROP-ROPE' && excluded.refs['PROP-ROPE'] === undefined);
+
+// ── Frames rendered before props were chosen per frame ──
+const legacy = { ...base, refs: { ...base.refs, 'PROP-PLIERS': 'https://b/pliers.png' }, prompt: 'an-older-hash' };
+delete (legacy as { rule?: number }).rule;
+check('an older frame is not blamed for the rule change', staleReasons(legacy, base).length === 0, JSON.stringify(staleReasons(legacy, base)));
+check('but a new still on an older frame is still noticed', staleReasons(legacy, newRef).some((r) => r.kind === 'ref_changed'));
 check('an excluded frame is current against its own exclusion', staleReasons(excluded, computeFrameInputs(ctx({ excluded: excluded.excluded }))).length === 0);
 
 const override = computeFrameInputs(ctx({ promptOverride: 'Something else entirely.' }));

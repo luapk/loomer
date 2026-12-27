@@ -20,6 +20,8 @@
 import type { ParsedStoryboard } from '../schema/storyboard';
 import { SHOT_VARIATION_GROUPS } from './shot-variations';
 import { isVoiceOnlyCharacter } from './character-identity';
+import { SCALE_LADDER, ladderIndex } from './shot-size';
+import { propsInFrame } from './props-in-frame';
 
 type Shot = ParsedStoryboard['shots'][number];
 type Grammar = Shot['grammar'];
@@ -27,29 +29,7 @@ type Grammar = Shot['grammar'];
 // ── Shot sizes ──────────────────────────────────────────────────────────────
 
 /** Widest to tightest. */
-export const SCALE_LADDER = ['EWS', 'WS', 'MWS', 'MS', 'MCU', 'CU', 'ECU'] as const;
-
-const SCALE_ALIASES: [RegExp, (typeof SCALE_LADDER)[number]][] = [
-  [/\b(EWS|ELS|XWS|XLS)\b|extreme (wide|long)/i, 'EWS'],
-  [/\b(ECU|XCU|BCU)\b|extreme close/i, 'ECU'],
-  [/\b(MCU)\b|medium close/i, 'MCU'],
-  [/\b(MWS|MLS)\b|medium (wide|long)|cowboy/i, 'MWS'],
-  [/\b(WS|LS|FS)\b|\bwide\b|\blong shot\b|full shot|establishing/i, 'WS'],
-  [/\b(CU)\b|close[- ]up|\bclose\b/i, 'CU'],
-  [/\b(MS)\b|\bmedium\b|\bmid\b/i, 'MS'],
-];
-
-/**
- * Where a recorded scale sits on the ladder, or -1 for sizes that aren't a
- * point on it (OTS, POV, an insert). Scales are free text from the parser —
- * "MS", "Medium shot", "MCU (single)" — so this reads rather than compares.
- */
-export function ladderIndex(scale: string): number {
-  for (const [pattern, name] of SCALE_ALIASES) {
-    if (pattern.test(scale)) return SCALE_LADDER.indexOf(name);
-  }
-  return -1;
-}
+export { SCALE_LADDER, ladderIndex };
 
 // ── Keeping a variation ─────────────────────────────────────────────────────
 
@@ -266,8 +246,8 @@ export type FrameCast = {
 /**
  * Who and what a frame is rendered with right now.
  *
- * Props are in every frame unless left out — a hero product rides along on
- * frames that never name it — so "in frame" for a prop means "not excluded".
+ * A prop is in the cast when the frame shows it (see props-in-frame.ts), not
+ * merely because the board has it.
  */
 export function castOf(
   parsed: Pick<ParsedStoryboard, 'characters' | 'props'>,
@@ -280,18 +260,23 @@ export function castOf(
     characters: shot.continuity.characters.filter(
       (id) => !skip.has(id) && !isVoiceOnlyCharacter(id, nameOf(id)),
     ),
-    props: parsed.props.map((p) => p.id).filter((id) => !skip.has(id)),
+    props: propsInFrame(parsed, shot).filter((id) => !skip.has(id)),
   };
 }
 
 /**
  * Turns "these characters and props should be in this frame" into what gets
- * stored: the shot's continuity, and the list of entities left out.
+ * stored on the shot.
  *
- * Characters are a fact about the shot, so they go in its continuity — the
- * shot list, the story-state line and the screen binding all read from there.
- * A prop left out is recorded as an exclusion rather than removed from
- * continuity lists it may never have been in.
+ * Both are facts about the shot, so both go in its continuity: the characters
+ * list, and `props_in_frame`, which from then on is the answer for this frame
+ * in place of a reading of its description. What the story carries
+ * (`props_persisting`, `props_introduced`) is left alone: taking a prop out of
+ * one frame does not take it out of the story.
+ *
+ * `excluded` is always empty now. It is still returned because a frame may
+ * hold prop exclusions from before props were chosen per frame, and saving a
+ * cast replaces them.
  */
 export function applyCast(
   parsed: Pick<ParsedStoryboard, 'characters' | 'props'>,
@@ -311,13 +296,8 @@ export function applyCast(
     .filter((id) => wantedCharacters.has(id) && !staying.includes(id) && !voices.includes(id));
   const characters = [...new Set([...staying, ...voices, ...joining])];
 
-  const propIds = parsed.props.map((p) => p.id);
-  const wantedProps = new Set(wanted.props.filter((id) => propIds.includes(id)));
-  const introduced = shot.continuity.props_introduced.filter((id) => wantedProps.has(id));
-  const persisting = shot.continuity.props_persisting.filter(
-    (id) => wantedProps.has(id) && !introduced.includes(id),
-  );
-  const excluded = propIds.filter((id) => !wantedProps.has(id));
+  const wantedProps = new Set(wanted.props);
+  const propsInThisFrame = parsed.props.map((p) => p.id).filter((id) => wantedProps.has(id));
 
   const positions = shot.continuity.screen_positions?.filter((p) => characters.includes(p.entity_id));
 
@@ -325,13 +305,12 @@ export function applyCast(
     continuity: {
       ...shot.continuity,
       characters,
-      props_introduced: introduced,
-      props_persisting: persisting,
+      props_in_frame: propsInThisFrame,
       ...(shot.continuity.screen_positions !== undefined
         ? { screen_positions: positions && positions.length > 0 ? positions : null }
         : {}),
     },
-    excluded,
+    excluded: [],
   };
 }
 
@@ -354,14 +333,16 @@ const escapeRegExp = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&
  * The cast menu decides which reference stills are attached; the prompt is
  * still the description the picture is drawn from. Take someone out of the
  * cast while the prompt goes on naming them and the model may draw them
- * anyway, without their still. Add someone the prompt never mentions and the
- * model has a face but nowhere to put it.
+ * anyway, without their still. Add someone or something the prompt never
+ * mentions and the model has a picture but nowhere to put it.
  *
  * Only looks at what this edit changed, and only reports: rewriting the
  * user's words for them is not this function's job.
  *
  * @returns display names. `stillNamed`: taken out but still in the text.
- *          `notNamed`: characters added but absent from the text.
+ *          `notNamed`: added but absent from the text. That goes for props
+ *          too: a reference still is no longer taken as a request to draw
+ *          the thing, so a prop the words never place is likely to be left out.
  */
 export function castPromptGaps(
   prompt: string,
@@ -389,12 +370,11 @@ export function castPromptGaps(
   const display = (name: string) => (name.split(/\s[—–]\s/)[0] ?? name).trim();
   const was = new Set([...before.characters, ...before.props]);
   const is = new Set([...after.characters, ...after.props]);
-  const characterIds = new Set(parsed.characters.map((c) => c.id));
 
   return {
     stillNamed: entities.filter((e) => was.has(e.id) && !is.has(e.id) && named(e)).map((e) => display(e.name)),
     notNamed: entities
-      .filter((e) => characterIds.has(e.id) && is.has(e.id) && !was.has(e.id) && !named(e))
+      .filter((e) => is.has(e.id) && !was.has(e.id) && !named(e))
       .map((e) => display(e.name)),
   };
 }

@@ -100,22 +100,24 @@ check('OTS and POV are off the ladder', ladderIndex('OTS') === -1 && ladderIndex
   const s = shot(4, { continuity: { characters: ['CHAR-MAN', 'CHAR-VO'], props_introduced: ['PROP-BAG'] } });
   const now = castOf(BIBLE, s);
   check('a voice-over is not in the cast', now.characters.join() === 'CHAR-MAN');
-  check('every prop is in frame until left out', now.props.join() === 'PROP-BRUSH,PROP-BAG');
-  check('exclusions are honoured', castOf(BIBLE, s, ['PROP-BRUSH']).props.join() === 'PROP-BAG');
+  check('only props the frame shows are in the cast', now.props.join() === 'PROP-BAG', now.props.join());
+  check('exclusions are honoured', castOf(BIBLE, s, ['PROP-BAG']).props.length === 0);
 
   const added = applyCast(BIBLE, s, { characters: ['CHAR-MAN', 'CHAR-HEADBAND'], props: ['PROP-BAG'] });
   check('a character can be added', added.continuity.characters.includes('CHAR-HEADBAND'));
   check('the voice-over stays in the shot', added.continuity.characters.includes('CHAR-VO'));
   check('existing order is kept', added.continuity.characters[0] === 'CHAR-MAN');
-  check('a prop left out is an exclusion', added.excluded.join() === 'PROP-BRUSH');
+  check('the props in frame are recorded on the shot', added.continuity.props_in_frame?.join() === 'PROP-BAG' && added.excluded.length === 0);
   check('an introduced prop stays introduced', added.continuity.props_introduced.join() === 'PROP-BAG');
+  const withBrush = applyCast(BIBLE, s, { characters: ['CHAR-MAN'], props: ['PROP-BAG', 'PROP-BRUSH'] });
+  check('a prop can be added to a frame that never named it', castOf(BIBLE, { ...s, continuity: withBrush.continuity }).props.join() === 'PROP-BRUSH,PROP-BAG');
   check('the result is still a valid continuity', ShotContinuitySchema.safeParse(added.continuity).success);
 
   const removed = applyCast(BIBLE, s, { characters: [], props: [] });
   check('a character can be removed', !removed.continuity.characters.includes('CHAR-MAN'));
   check('removing everyone still keeps the voice-over', removed.continuity.characters.join() === 'CHAR-VO');
-  check('removing a prop takes it out of the continuity lists', removed.continuity.props_introduced.length === 0);
-  check('all props excluded', removed.excluded.length === 2);
+  check('removing a prop takes it out of the frame, not out of the story', removed.continuity.props_in_frame?.length === 0 && removed.continuity.props_introduced.join() === 'PROP-BAG');
+  check('and it stays out', castOf(BIBLE, { ...s, continuity: removed.continuity }).props.length === 0);
 
   check('an unknown character is ignored', !applyCast(BIBLE, s, { characters: ['CHAR-GHOST'], props: [] }).continuity.characters.includes('CHAR-GHOST'));
   check('a voice-over cannot be added to the frame', castOf(BIBLE, { ...s, continuity: applyCast(BIBLE, s, { characters: ['CHAR-VO'], props: [] }).continuity }).characters.length === 0);
@@ -129,7 +131,7 @@ check('OTS and POV are off the ladder', ladderIndex('OTS') === -1 && ladderIndex
   check('a shot with no positions gains none', !('screen_positions' in applyCast(BIBLE, s, now).continuity) || applyCast(BIBLE, s, now).continuity.screen_positions === undefined);
 
   const roundTrip = applyCast(BIBLE, s, now);
-  check('re-saving the current cast changes nothing', JSON.stringify(roundTrip.continuity) === JSON.stringify(s.continuity) && roundTrip.excluded.length === 0);
+  check('re-saving the current cast keeps the same frame', sameCast(castOf(BIBLE, { ...s, continuity: roundTrip.continuity }), now) && roundTrip.continuity.characters.join() === s.continuity.characters.join() && roundTrip.excluded.length === 0);
   check('casts compare without regard to order', sameCast({ characters: ['A', 'B'], props: [] }, { characters: ['B', 'A'], props: [] }));
   check('different casts differ', !sameCast({ characters: ['A'], props: [] }, { characters: ['A'], props: ['P'] }));
 }
@@ -228,7 +230,7 @@ check('OTS and POV are off the ladder', ladderIndex('OTS') === -1 && ladderIndex
   check('someone added and named is fine', castPromptGaps(text, BIBLE, solo, both).notNamed.length === 0);
   check('no change, nothing to say', castPromptGaps(text, BIBLE, both, both).stillNamed.length + castPromptGaps(text, BIBLE, both, both).notNamed.length === 0);
   check('a prop taken out but named is flagged', castPromptGaps('He lifts the brush.', BIBLE, both, { ...both, props: ['PROP-BAG'] }).stillNamed.join() === 'Brush');
-  check('an unnamed prop added is not nagged about', castPromptGaps('He smiles.', BIBLE, { ...both, props: [] }, both).notNamed.length === 0);
+  check('a prop added but never named is flagged too', castPromptGaps('He smiles.', BIBLE, { ...both, props: [] }, both).notNamed.length > 0);
   check('matching ignores case and punctuation', castPromptGaps('HEADBAND MAN, grimacing.', BIBLE, both, solo).stillNamed.length === 1);
   check('a name inside another word is not a match', castPromptGaps('He brushes past.', BIBLE, both, { ...both, props: ['PROP-BAG'] }).stillNamed.length === 0);
 }

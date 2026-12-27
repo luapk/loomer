@@ -22,7 +22,11 @@ async function seedBoard(email: string) {
     shot_number: n,
     descriptor: `Gym beat ${n}`,
     grammar: { ...first.grammar, scale, screen_direction: 'Neutral' },
-    continuity: { ...first.continuity, characters: ['CHAR-MAN'], location_id: 'LOC-GYM' },
+    continuity: {
+      ...first.continuity, characters: ['CHAR-MAN'], location_id: 'LOC-GYM',
+      // Shot 2 shows the brush; the other two do not.
+      props_persisting: [], props_introduced: n === 2 ? ['PROP-BRUSH'] : [],
+    },
     key_frame_prompt: `The man lifts, beat ${n}.`,
     ...extra,
   });
@@ -73,7 +77,7 @@ async function openEditor(page: Page, id: string, shot: number) {
 
 const shotOf = async (id: string, n: number) => {
   const row = await db().storyboard.findUniqueOrThrow({ where: { id }, select: { parsed_json: true } });
-  const shots = (row.parsed_json as { shots: { shot_number: number; grammar: { scale: string; angle: string }; key_frame_prompt: string; continuity: { characters: string[] } }[] }).shots;
+  const shots = (row.parsed_json as { shots: { shot_number: number; grammar: { scale: string; angle: string }; key_frame_prompt: string; continuity: { characters: string[]; props_in_frame?: string[] | null } }[] }).shots;
   return shots.find((s) => s.shot_number === n)!;
 };
 
@@ -88,7 +92,7 @@ test.describe('frame editor', () => {
 
     await expect(page.getByTestId('cast-CHAR-MAN')).toHaveAttribute('data-on', 'true');
     await expect(page.getByTestId('cast-CHAR-HEADBAND')).toHaveAttribute('data-on', 'false');
-    // A prop rides along on every frame until it is taken out.
+    // A prop is in the cast of the frame that shows it.
     await expect(page.getByTestId('cast-PROP-BRUSH')).toHaveAttribute('data-on', 'true');
     // No approved still means nothing to attach, and the menu says so.
     await expect(page.getByTestId('cast-CHAR-NOSTILL')).toBeDisabled();
@@ -179,7 +183,9 @@ test.describe('frame editor', () => {
     const frame = await db().shotFrame.findUniqueOrThrow({
       where: { storyboard_id_shot_number: { storyboard_id: id, shot_number: 2 } },
     });
-    expect(frame.excluded).toEqual(['PROP-BRUSH']);
+    // Taking a prop out is a fact about the shot, not a list kept beside it.
+    expect((await shotOf(id, 2)).continuity.props_in_frame).toEqual([]);
+    expect(frame.excluded).toEqual([]);
     // Nothing was rendered, so the picture is untouched…
     expect(frame.url).toContain('Shot%202');
 

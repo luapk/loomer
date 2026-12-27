@@ -65,11 +65,18 @@ const board = {
   ],
 } as unknown as ParsedStoryboard;
 
-function shotAt(n: number, persisting: string[], introduced: string[] = []) {
+function shotAt(
+  n: number,
+  persisting: string[],
+  introduced: string[] = [],
+  over: { characters?: string[]; prompt?: string; scale?: string } = {},
+) {
   return {
     shot_number: n,
+    key_frame_prompt: over.prompt ?? 'A man sits on a wooden chair in a bare room.',
+    grammar: { scale: over.scale ?? 'MS' },
     continuity: {
-      characters: [],
+      characters: over.characters ?? ['CHAR-VINNIE'],
       location_id: 'LOC-ROOM',
       props_persisting: persisting,
       props_introduced: introduced,
@@ -79,34 +86,44 @@ function shotAt(n: number, persisting: string[], introduced: string[] = []) {
   } as unknown as ParsedStoryboard['shots'][number];
 }
 
-// The rope is missing from this shot's continuity — exactly the failure that
-// let it vanish mid-sequence. Its state transitions still cover shot 06, so it
-// must be held in frame anyway.
+// The rope is missing from this shot's continuity and from its description —
+// exactly the failure that let it vanish mid-sequence. The Bible says it is
+// binding his wrists at shot 06 and he is in a medium shot, so it is in frame.
 const play6 = propsInPlay(board.props, shotAt(6, ['PROP-CHAIR']));
-check('listed prop is in play', play6.some((p) => p.prop.id === 'PROP-CHAIR'));
+check('listed prop named in the description is in play', play6.some((p) => p.prop.id === 'PROP-CHAIR'));
 check(
-  'unlisted prop with a covering transition is still in play',
+  'unlisted prop the Bible puts on a person is still in play',
   play6.some((p) => p.prop.id === 'PROP-ROPE'),
   play6.map((p) => p.prop.id).join(','),
 );
 check('unrelated prop stays out', !play6.some((p) => p.prop.id === 'PROP-PLIERS'));
 
+// The other half: what the story holds but the camera does not see.
+const closeUp = propsInPlay(board.props, shotAt(6, ['PROP-CHAIR'], [], { scale: 'CU', prompt: 'His eyes, wet, catching the bulb.' }));
+check('a close-up of a face holds no rope and no chair', closeUp.length === 0, closeUp.map((p) => p.prop.id).join(','));
+const offFrame = propsInPlay(board.props, shotAt(6, ['PROP-CHAIR'], [], { prompt: 'He leans forward, the rope out of frame, jaw set.' }));
+check('a prop named as out of frame is out', !offFrame.some((p) => p.prop.id === 'PROP-ROPE'));
+const empty = propsInPlay(board.props, shotAt(6, ['PROP-CHAIR'], [], { characters: [], prompt: 'The bare bulb swings.' }));
+check('nobody in the shot, nothing worn', empty.length === 0);
+
 const play12 = propsInPlay(board.props, shotAt(12, []));
-check('a prop whose state says "gone" is still declared', play12.some((p) => p.prop.id === 'PROP-ROPE'));
-check(
-  'and it is declared as gone',
-  play12.find((p) => p.prop.id === 'PROP-ROPE')?.state?.includes('gone') === true,
-);
+check('a prop that is gone is not brought up at all', !play12.some((p) => p.prop.id === 'PROP-ROPE'));
 
 const introducedFlag = propsInPlay(board.props, shotAt(2, [], ['PROP-PLIERS']));
 check('introduced prop is flagged', introducedFlag.find((p) => p.prop.id === 'PROP-PLIERS')?.introduced === true);
+
+const recorded = shotAt(6, ['PROP-CHAIR']);
+(recorded.continuity as { props_in_frame?: string[] }).props_in_frame = ['PROP-PLIERS'];
+check('a recorded list is the answer', propsInPlay(board.props, recorded).map((p) => p.prop.id).join() === 'PROP-PLIERS');
 
 // ── The prompt block ────────────────────────────────────────────────────────
 const line = buildStoryStateLine(board, shotAt(6, ['PROP-CHAIR']));
 check('block is marked authoritative', line.includes('STORY STATE AT THIS POINT'), line.slice(0, 60));
 check('block names the rope state', line.includes('binding both wrists'));
 check('block names the chair', line.includes('Wooden chair'));
-check('block forbids pre-firing later states', line.includes('Nothing that happens'));
+check('block forbids pre-firing later states', line.includes('nothing from a later shot has happened yet'));
+check('block does not order anything else into the frame', !/must be visibly true|still visible/.test(line));
+check('an excluded prop is left out of the block', !buildStoryStateLine(board, shotAt(6, ['PROP-CHAIR']), { excluded: ['PROP-ROPE'] }).includes('binding'));
 
 const introLine = buildStoryStateLine(board, shotAt(2, [], ['PROP-PLIERS']));
 check('introduction is called out', introLine.includes('appears for the first time'));

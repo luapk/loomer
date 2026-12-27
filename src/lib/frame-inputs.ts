@@ -15,6 +15,8 @@
 import type { ParsedStoryboard } from '../schema/storyboard';
 import { isVoiceOnlyCharacter } from './character-identity';
 import { buildStoryStateLine } from './shot-state';
+import { propsInFrame } from './props-in-frame';
+import { isTightFraming } from './shot-size';
 import { styleTextForShot } from './style-lock-prompt';
 import { modelAspectRatio } from './aspect-ratio';
 
@@ -22,6 +24,11 @@ type Shot = ParsedStoryboard['shots'][number];
 
 export type FrameInputs = {
   v: 1;
+  /**
+   * Which rules chose the references and wrote the story state. Absent on
+   * frames rendered when every prop rode along on every frame.
+   */
+  rule?: 2;
   /** Hash of everything textual that describes this frame. */
   prompt: string;
   /** Reference image actually attached, per entity. */
@@ -55,35 +62,88 @@ export function hashText(text: string): string {
 }
 
 /**
- * Which entities a shot is conditioned on.
+ * What is in a frame and can therefore be given a reference still.
  *
  * - characters: those physically in frame (a voice-over is never rendered)
- * - primary: everything the shot's continuity names, in attachment order
- * - secondaryProps: every other prop — packshots and hero products ride along
- *   on every frame; unlike a character, a prop is not spontaneously inserted
- *   where it does not belong
+ * - location: where the shot is set
+ * - props: only those a viewer can see in this frame (see props-in-frame.ts)
+ *
+ * Every prop on the board used to ride along on every frame, on the theory
+ * that an image model would not draw a prop where it did not belong. It does:
+ * a reference picture is read as a request. See
+ * docs/decisions/REVISIT-conditioning.md.
  */
 export function shotConditioning(
   parsed: Pick<ParsedStoryboard, 'characters' | 'props'>,
   shot: Shot,
   excluded: Iterable<string> = [],
-): { characters: string[]; primary: string[]; secondaryProps: string[] } {
+  prompt?: string,
+): { characters: string[]; location: string | null; props: string[] } {
   const skip = new Set(excluded);
   const nameOf = (id: string) => parsed.characters.find((c) => c.id === id)?.name ?? '';
-  const characters = shot.continuity.characters.filter(
+  const characters = [...new Set(shot.continuity.characters)].filter(
     (cid) => !isVoiceOnlyCharacter(cid, nameOf(cid)) && !skip.has(cid),
   );
-  const primarySet = new Set<string>([
-    ...shot.continuity.characters.filter((cid) => !isVoiceOnlyCharacter(cid, nameOf(cid))),
-    shot.continuity.location_id,
-    ...shot.continuity.props_persisting,
-    ...shot.continuity.props_introduced,
-  ]);
-  const primary = [...primarySet].filter((id) => !skip.has(id));
-  const secondaryProps = parsed.props
-    .filter((p) => !primarySet.has(p.id) && !skip.has(p.id))
-    .map((p) => p.id);
-  return { characters, primary, secondaryProps };
+  const location = skip.has(shot.continuity.location_id) ? null : shot.continuity.location_id;
+  const props = propsInFrame(parsed, shot, prompt).filter((id) => !skip.has(id));
+  return { characters, location, props };
+}
+
+/**
+ * How many reference pictures a render may carry.
+ *
+ * PROJECT_BRIEF sets four ("quality plateaus around 4") and the flash models'
+ * own guidance is three or so; past that each reference counts for less, and
+ * a face that is one picture in eight stops being held. The Pro model is
+ * built to mix more.
+ */
+export function referenceBudget(model: string): number {
+  return /gemini-3-pro-image/.test(model) ? 6 : 4;
+}
+
+/**
+ * The reference stills to attach to a render, in attachment order, within the
+ * model's budget.
+ *
+ * People come first: a face is what drifts most and is noticed soonest. In a
+ * tight frame the props it shows outrank the setting, which is mostly out of
+ * frame; in a wider one the setting outranks them. A scene's wide shot given
+ * as a layout guide already shows the place, so it takes a slot and the
+ * location still goes last.
+ */
+export function attachedReferences({
+  parsed,
+  shot,
+  refUrl,
+  model,
+  excluded = [],
+  prompt,
+  geography,
+}: {
+  parsed: Pick<ParsedStoryboard, 'characters' | 'props'>;
+  shot: Shot;
+  refUrl: (entityId: string) => string | null;
+  model: string;
+  excluded?: Iterable<string>;
+  prompt?: string;
+  geography?: string | null;
+}): { id: string; url: string }[] {
+  const { characters, location, props } = shotConditioning(parsed, shot, excluded, prompt);
+  const place = location ? [location] : [];
+  const settingLast = Boolean(geography) || isTightFraming(shot.grammar.scale);
+  const ranked = settingLast ? [...characters, ...props, ...place] : [...characters, ...place, ...props];
+
+  const budget = Math.max(1, referenceBudget(model) - (geography ? 1 : 0));
+  const kept = new Set<string>();
+  for (const id of ranked) {
+    if (kept.size >= budget) break;
+    if (refUrl(id)) kept.add(id);
+  }
+
+  // Attachment order stays people, place, things whatever the ranking was.
+  return [...characters, ...place, ...props]
+    .filter((id) => kept.has(id))
+    .map((id) => ({ id, url: refUrl(id)! }));
 }
 
 export interface FrameInputContext {
@@ -117,11 +177,11 @@ export function computeFrameInputs({
   noteIds,
   geography,
 }: FrameInputContext): FrameInputs {
-  const { primary, secondaryProps } = shotConditioning(parsed, shot, excluded);
   const refs: Record<string, string> = {};
-  for (const id of [...primary, ...secondaryProps]) {
-    const url = refUrl(id);
-    if (url) refs[id] = url;
+  for (const { id, url } of attachedReferences({
+    parsed, shot, refUrl, model, excluded, prompt: promptOverride, geography,
+  })) {
+    refs[id] = url;
   }
 
   const styleText =
@@ -133,6 +193,7 @@ export function computeFrameInputs({
 
   return {
     v: 1,
+    rule: 2,
     prompt: hashText(
       [
         promptOverride ?? shot.key_frame_prompt,
@@ -140,7 +201,7 @@ export function computeFrameInputs({
         // frame is inserted or reordered; that is not a change to this frame.
         JSON.stringify(shot.grammar).replace(/\bshots?\s+\d{1,3}(?:\s*[-–—]\s*\d{1,3})?/gi, 'shot#'),
         JSON.stringify(shot.continuity.screen_positions ?? null),
-        buildStoryStateLine(parsed, shot),
+        buildStoryStateLine(parsed, shot, { excluded, prompt: promptOverride }),
       ].join('\u0001'),
     ),
     refs,
@@ -177,8 +238,12 @@ export function staleReasons(
   current: FrameInputs,
 ): StaleReason[] {
   if (!stored || stored.v !== 1) return [];
+  // A frame rendered under the earlier rules carried every prop on the board
+  // and hashed different wording. Neither difference is a change the user
+  // made, so neither is held against it.
+  const sameRules = stored.rule === current.rule;
   const reasons: StaleReason[] = [];
-  if (stored.prompt !== current.prompt) reasons.push({ kind: 'prompt' });
+  if (sameRules && stored.prompt !== current.prompt) reasons.push({ kind: 'prompt' });
   if (stored.style !== current.style) reasons.push({ kind: 'style' });
   if (stored.aspect !== current.aspect) reasons.push({ kind: 'aspect' });
   // Only when this frame was laid out against a master that has since been
@@ -190,8 +255,10 @@ export function staleReasons(
     if (before === undefined) reasons.push({ kind: 'ref_added', entityId });
     else if (before !== url) reasons.push({ kind: 'ref_changed', entityId });
   }
-  for (const entityId of Object.keys(stored.refs)) {
-    if (current.refs[entityId] === undefined) reasons.push({ kind: 'ref_removed', entityId });
+  if (sameRules) {
+    for (const entityId of Object.keys(stored.refs)) {
+      if (current.refs[entityId] === undefined) reasons.push({ kind: 'ref_removed', entityId });
+    }
   }
   return reasons;
 }
