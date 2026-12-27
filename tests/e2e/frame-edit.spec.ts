@@ -261,6 +261,48 @@ test.describe('frame editor', () => {
   });
 });
 
+test.describe('rendering the board again', () => {
+  test.setTimeout(90_000);
+
+  /** Catches the render request so no image model is called, and reports what was asked for. */
+  async function asked(page: Page, id: string) {
+    const seen: { url: string | null } = { url: null };
+    await page.route(`**/api/storyboard/${id}/generate-shots**`, async (route) => {
+      seen.url = route.request().url();
+      await route.fulfill({ status: 500, contentType: 'application/json', body: '{"error":"stopped by the test"}' });
+    });
+    return seen;
+  }
+
+  test('a finished board renders every frame again, not none of them', async ({ page }) => {
+    const email = uniqueEmail('rerender');
+    await signUp(page, email);
+    const id = await seedBoard(email);
+    const seen = await asked(page, id);
+
+    await page.goto(`/storyboard/${id}`);
+    const button = page.getByTestId('render-board');
+    await expect(button).toHaveText(/Re-render the board/);
+    await button.click();
+    await expect.poll(() => seen.url).toContain('shots=1,2,3');
+  });
+
+  test('a part-finished board renders only what is missing', async ({ page }) => {
+    const email = uniqueEmail('rest');
+    await signUp(page, email);
+    const id = await seedBoard(email);
+    await db().shotFrame.delete({ where: { storyboard_id_shot_number: { storyboard_id: id, shot_number: 3 } } });
+    const seen = await asked(page, id);
+
+    await page.goto(`/storyboard/${id}`);
+    const button = page.getByTestId('render-board');
+    await expect(button).toHaveText(/Render the rest/);
+    await button.click();
+    await expect.poll(() => seen.url).not.toBeNull();
+    expect(seen.url).not.toContain('shots=');
+  });
+});
+
 /**
  * The inputs a frame would record if rendered from the board as it stands,
  * computed by the page's own code so the test and the app cannot disagree.

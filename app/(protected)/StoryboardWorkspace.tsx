@@ -1595,6 +1595,11 @@ export function StoryboardWorkspace({ initialStoryboardId }: { initialStoryboard
     return out;
   }, [parsedForStale]);
   const staleShotNumbers = Object.keys(staleByShot).map(Number).sort((a, b) => a - b);
+  // A finished board asked to render again means every frame, not the none
+  // that are missing. A part-finished one means the rest.
+  const allShotNumbers = (parsedForStale?.shots ?? []).map((shot) => shot.shot_number);
+  const framesDone = allShotNumbers.filter((n) => shotKeyFrames[String(n)]?.status === 'done').length;
+  const boardComplete = allShotNumbers.length > 0 && framesDone === allShotNumbers.length;
   const entityDisplayName = (entityId: string): string => {
     const all = [
       ...(parsedForStale?.characters ?? []),
@@ -2015,13 +2020,15 @@ export function StoryboardWorkspace({ initialStoryboardId }: { initialStoryboard
                   </div>
                 ) : (
                   <Button
-                    onClick={() => { void startShotGeneration(state.id); }}
+                    onClick={() => { void startShotGeneration(state.id, boardComplete ? allShotNumbers : undefined); }}
                     disabled={modelsLoading}
                     variant={Object.keys(shotKeyFrames).length > 0 ? 'secondary' : 'default'}
                     size={Object.keys(shotKeyFrames).length > 0 ? 'sm' : 'default'}
+                    title={boardComplete ? 'Renders every frame again. Uses credits, and the current versions stay in each frame\u2019s history.' : undefined}
+                    data-testid="render-board"
                   >
                     <Film className="h-4 w-4" />
-                    {Object.keys(shotKeyFrames).length > 0 ? 'Re-render the board' : 'Render the board'}
+                    {boardComplete ? 'Re-render the board' : framesDone > 0 ? 'Render the rest' : 'Render the board'}
                     <ChevronRight className="h-4 w-4" />
                   </Button>
                 )
