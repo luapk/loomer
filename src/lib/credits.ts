@@ -10,22 +10,19 @@
  */
 
 import type { PrismaClient } from '@prisma/client';
+import { KNOWN_IMAGE_MODELS, creditsFor } from './image-models';
 import type { Session } from './auth.js';
 
 /**
  * Credits charged per generated image, by model. Roughly 2x the API cost —
  * integers, so cheaper models are slightly better value, which is the nudge
- * we want. Update alongside docs/decisions/REVISIT-billing.md when Google
- * reprices.
+ * we want. The prices themselves live with the models in image-models.ts;
+ * update them alongside docs/decisions/REVISIT-billing.md when Google
+ * reprices. A model with no price there is charged the top rate.
  */
-export const IMAGE_CREDIT_COST: Record<string, number> = {
-  'gemini-2.5-flash-image': 1,
-  'gemini-3.1-flash-image-preview': 2,
-  'gemini-3-pro-image-preview': 3,
-};
-
-/** Fallback for a model we don't have a price for — charge the top rate. */
-const DEFAULT_IMAGE_COST = 3;
+export const IMAGE_CREDIT_COST: Record<string, number> = Object.fromEntries(
+  KNOWN_IMAGE_MODELS.map((model) => [model.id, model.credits]),
+);
 
 /** Credits charged for a script parse (~$0.10 of Claude). */
 export const PARSE_CREDIT_COST = 2;
@@ -37,8 +34,7 @@ export const VO_CREDIT_COST = 1;
 export const SIGNUP_BONUS_CREDITS = 30;
 
 export function imageCost(model: string | null | undefined): number {
-  if (!model) return DEFAULT_IMAGE_COST;
-  return IMAGE_CREDIT_COST[model] ?? DEFAULT_IMAGE_COST;
+  return creditsFor(model);
 }
 
 /** Cost of generating `count` images with `model`. */

@@ -47,7 +47,8 @@ function toTitleCase(str: string): string {
       offset === 0 || !minors.has(word) ? word.charAt(0).toUpperCase() + word.slice(1) : word
     );
 }
-import type { ImageModel } from '@/app/api/google-models/route';
+import type { ImageModel, ImageModelsResponse } from '@/app/api/google-models/route';
+import { DEFAULT_IMAGE_MODEL, knownImageModel, looksLikeImageModel, pickerModels, settleModel } from '@/src/lib/image-models';
 import type { ReferenceStills } from '@/src/lib/reference-stills';
 import type { ShotKeyFrames } from '@/app/api/storyboard/[id]/generate-shots/route';
 import type { ContinuityIssue, ContinuityCheckResult } from '@/app/api/storyboard/[id]/check-continuity/route';
@@ -117,7 +118,7 @@ export function StoryboardWorkspace({ initialStoryboardId }: { initialStoryboard
   // most updates to an entity's still replace the whole entry.
   const [refMadeIn, setRefMadeIn] = useState<Record<string, string>>({});
   const [restyling, setRestyling] = useState(false);
-  const [imageModel, setImageModel] = useState<string>('gemini-2.5-flash-image');
+  const [imageModel, setImageModel] = useState<string>(DEFAULT_IMAGE_MODEL);
   const [availableModels, setAvailableModels] = useState<ImageModel[]>([]);
   const [modelsLoading, setModelsLoading] = useState(false);
 
@@ -243,10 +244,23 @@ export function StoryboardWorkspace({ initialStoryboardId }: { initialStoryboard
     setModelsLoading(true);
     fetch('/api/google-models')
       .then((r) => r.json())
-      .then((data: { models: ImageModel[] }) => {
-        setAvailableModels(data.models ?? []);
-        // Only set default model if none was loaded from DB yet
-        setImageModel((prev) => prev || data.models?.[0]?.id || prev);
+      .then((data: ImageModelsResponse) => {
+        const models = data.models ?? [];
+        setAvailableModels(models);
+        // A board saved on a preview Google has since replaced moves to the
+        // replacement, and the move is saved: single-frame redos read the
+        // model from the board, not from this page.
+        const settled = settleModel(imageModel, models);
+        if (settled !== imageModel) {
+          setImageModel(settled);
+          if ('id' in state) {
+            void fetch(`/api/storyboard/${state.id}/settings`, {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ render_style: renderStyle, image_model: settled, style_id: styleId, scene_master: sceneMaster }),
+            }).catch(() => null);
+          }
+        }
       })
       .catch(() => {})
       .finally(() => setModelsLoading(false));
@@ -316,10 +330,11 @@ export function StoryboardWorkspace({ initialStoryboardId }: { initialStoryboard
           setAudioUrl(data.audio_url);
           setAudioTrimStart(data.audio_trim_start ?? 0);
         }
-        // Only restore the saved model if it's a known-good ID — stale records may
-        // have the old non-existent 'gemini-2.0-flash-preview-image-generation' name.
-        const KNOWN_IMAGE_MODELS = ['gemini-2.5-flash-image', 'gemini-3.1-flash-image-preview', 'gemini-3-pro-image-preview'];
-        if (data.image_model && KNOWN_IMAGE_MODELS.includes(data.image_model)) {
+        // The old 2.0 preview never existed under that name; anything else
+        // that reads as an image model is checked against Google's list once
+        // that arrives.
+        const neverExisted = data.image_model === 'gemini-2.0-flash-preview-image-generation';
+        if (data.image_model && !neverExisted && (knownImageModel(data.image_model) || looksLikeImageModel(data.image_model))) {
           setImageModel(data.image_model);
         }
 
@@ -1915,14 +1930,15 @@ export function StoryboardWorkspace({ initialStoryboardId }: { initialStoryboard
             ) : (
               <div className="relative">
                 <select
+                  data-testid="image-model"
                   value={imageModel}
                   onChange={(e) => setImageModel(e.target.value)}
                   disabled={state.phase === 'generating_refs'}
                   className="w-full appearance-none rounded-xl border border-stone-200 bg-white px-3.5 py-2.5 pr-9 text-[13px] font-semibold text-stone-900 hover:border-stone-300 focus:border-stone-900 focus:outline-none transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
                 >
-                  {availableModels.map((m) => (
+                  {pickerModels(availableModels, imageModel).map((m) => (
                     <option key={m.id} value={m.id}>
-                      {m.label}: {m.description}
+                      {m.label}: {m.description} · {m.credits} {m.credits === 1 ? 'credit' : 'credits'} a picture
                     </option>
                   ))}
                 </select>

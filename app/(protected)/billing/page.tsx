@@ -2,19 +2,15 @@ import { redirect } from 'next/navigation';
 import Link from 'next/link';
 import { getSession } from '@/src/lib/auth';
 import { getDb } from '@/src/lib/db';
-import { ensureStarterCredits, getBalance, IMAGE_CREDIT_COST, PARSE_CREDIT_COST } from '@/src/lib/credits';
+import { ensureStarterCredits, getBalance, PARSE_CREDIT_COST } from '@/src/lib/credits';
+import { listedImageModels } from '@/src/lib/image-model-list';
+import { offeredModels } from '@/src/lib/image-models';
 import { Badge } from '@/src/components/ui/badge';
 import { AdminGrantPanel } from './AdminGrantPanel';
 import { BuyCredits } from './BuyCredits';
 import { PACKS, isConfigured as stripeConfigured } from '@/src/lib/stripe';
 
 export const dynamic = 'force-dynamic';
-
-const MODEL_LABELS: Record<string, string> = {
-  'gemini-2.5-flash-image': 'Flash · fastest, best value',
-  'gemini-3.1-flash-image-preview': 'Flash 3.1 · sharper detail',
-  'gemini-3-pro-image-preview': 'Pro · highest fidelity',
-};
 
 function reasonLabel(reason: string): string {
   switch (reason) {
@@ -33,6 +29,8 @@ export default async function BillingPage() {
 
   const db = getDb();
   const isAdmin = session.role === 'ADMIN';
+  // Priced against what Google offers today, not a list that may have moved on.
+  const imageModels = offeredModels(await listedImageModels(), { admin: isAdmin });
   if (!isAdmin) await ensureStarterCredits(db, session.uid);
 
   const [balance, entries] = await Promise.all([
@@ -96,9 +94,9 @@ export default async function BillingPage() {
       <div className="space-y-3">
         <h2 className="text-xl font-extrabold tracking-tight text-stone-950">What things cost</h2>
         <div className="glass rounded-3xl divide-y divide-black/[0.06]">
-          {Object.entries(IMAGE_CREDIT_COST).map(([model, cost]) => (
+          {imageModels.map(({ id: model, label, description, credits: cost }) => (
             <div key={model} className="flex items-center justify-between px-5 py-3">
-              <span className="text-sm font-semibold text-stone-800">{MODEL_LABELS[model] ?? model}</span>
+              <span className="text-sm font-semibold text-stone-800">{label} · {description}</span>
               <span className="num text-sm font-bold text-stone-950">
                 {cost} {cost === 1 ? 'credit' : 'credits'} / image
               </span>

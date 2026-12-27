@@ -3,6 +3,7 @@ import { GoogleGenAI, Modality } from '@google/genai';
 import { put } from '@vercel/blob';
 import { getDb } from '@/src/lib/db';
 import { requireSession, assertStoryboardAccess } from '@/src/lib/auth';
+import { DEFAULT_IMAGE_MODEL } from '@/src/lib/image-models';
 import { getReferenceStills, upsertReferenceStill } from '@/src/lib/frame-store';
 import { loadStyleImages, loadStyleSummary } from '@/src/lib/styles';
 import { debit, refund, imagesCost, InsufficientCreditsError, insufficientPayload } from '@/src/lib/credits';
@@ -137,7 +138,7 @@ export async function POST(
   }
 
   const parsed = storyboard.parsed_json as unknown as ParsedStoryboard;
-  const model = storyboard.image_model ?? 'gemini-2.5-flash-image';
+  const model = storyboard.image_model ?? DEFAULT_IMAGE_MODEL;
   const renderStyle = storyboard.render_style;
 
   // Find entity by id across characters, locations, and props

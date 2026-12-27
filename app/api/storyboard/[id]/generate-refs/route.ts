@@ -5,6 +5,7 @@ import { GoogleGenAI, Modality } from '@google/genai';
 import { put } from '@vercel/blob';
 import { getDb } from '@/src/lib/db';
 import { requireSession, assertStoryboardAccess } from '@/src/lib/auth';
+import { DEFAULT_IMAGE_MODEL } from '@/src/lib/image-models';
 import { loadStyleImages, loadStyleSummary } from '@/src/lib/styles';
 import { partitionByVoiceOnly } from '@/src/lib/character-identity';
 import { getReferenceStills, upsertReferenceStill } from '@/src/lib/frame-store';
@@ -171,7 +172,7 @@ export async function POST(
   }
 
   const parsed = storyboard.parsed_json as unknown as ParsedStoryboard;
-  const model = storyboard.image_model ?? 'gemini-2.5-flash-image';
+  const model = storyboard.image_model ?? DEFAULT_IMAGE_MODEL;
   const renderStyle = storyboard.render_style;
 
   // For STYLE_REF mode, fetch the style's images once to be injected as

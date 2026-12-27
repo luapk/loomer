@@ -17,6 +17,7 @@ import { isVoiceOnlyCharacter } from './character-identity';
 import { buildStoryStateLine } from './shot-state';
 import { buildScaleBlock } from './scale-ledger';
 import { propsInFrame } from './props-in-frame';
+import { referencesFor } from './image-models';
 import { isTightFraming } from './shot-size';
 import { styleTextForShot } from './style-lock-prompt';
 import { modelAspectRatio } from './aspect-ratio';
@@ -95,11 +96,12 @@ export function shotConditioning(
  *
  * PROJECT_BRIEF sets four ("quality plateaus around 4") and the flash models'
  * own guidance is three or so; past that each reference counts for less, and
- * a face that is one picture in eight stops being held. The Pro model is
- * built to mix more.
+ * a face that is one picture in eight stops being held. The Pro model and
+ * Nano Banana 3 are built to mix more; the number for each model is kept in
+ * image-models.ts.
  */
 export function referenceBudget(model: string): number {
-  return /gemini-3-pro-image/.test(model) ? 6 : 4;
+  return referencesFor(model);
 }
 
 /**

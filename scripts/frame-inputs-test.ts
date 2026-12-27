@@ -77,7 +77,7 @@ const crowdShot = (scale: string) => ({
 const all = () => 'https://b/x.png';
 const ids = (list: { id: string }[]) => list.map((r) => r.id).join();
 check('flash carries four', referenceBudget('gemini-2.5-flash-image') === 4 && referenceBudget('gemini-3.1-flash-image-preview') === 4);
-check('pro carries more', referenceBudget('gemini-3-pro-image-preview') === 6);
+check('pro carries more', referenceBudget('gemini-3-pro-image-preview') === 6 && referenceBudget('gemini-3-pro-image') === 6);
 check('a wide keeps people and the place',
   ids(attachedReferences({ parsed: crowd, shot: crowdShot('WS'), refUrl: all, model: 'gemini-2.5-flash-image' })) === 'CHAR-A,CHAR-B,CHAR-C,LOC-BASEMENT');
 check('a close shot keeps people and a prop over the place',

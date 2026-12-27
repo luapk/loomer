@@ -3,6 +3,7 @@ import { GoogleGenAI } from '@google/genai';
 import { put } from '@vercel/blob';
 import { getDb } from '@/src/lib/db';
 import { requireSession, assertStoryboardAccess } from '@/src/lib/auth';
+import { DEFAULT_IMAGE_MODEL } from '@/src/lib/image-models';
 import { loadStyleSummary } from '@/src/lib/styles';
 import { uniqueVisualLabels, conditioningLabel } from '@/src/lib/entity-labels';
 import { getReferenceStills, getShotFrames, upsertShotFrame } from '@/src/lib/frame-store';
@@ -87,7 +88,7 @@ export async function POST(
   }
 
   const parsed = storyboard.parsed_json as unknown as ParsedStoryboard;
-  const model = storyboard.image_model ?? 'gemini-2.5-flash-image';
+  const model = storyboard.image_model ?? DEFAULT_IMAGE_MODEL;
   const renderStyle = storyboard.render_style;
   const useMaster = usesSceneMaster(renderStyle, storyboard.scene_master);
 
