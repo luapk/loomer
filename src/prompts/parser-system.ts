@@ -137,6 +137,59 @@ These are not copied verbatim — you generate them from the source content:
     with nothing telling it which is which. In a two-hander it averages them
     or swaps them, and characters arrive in each other's roles.
 
+  - continuity.props_in_frame (every shot)
+
+    The props a viewer can actually SEE in this one frame. This is narrower
+    than props_persisting, which lists what exists in the story at this point.
+
+    Work it out from the shot's scale and its Key frame prompt:
+    - Include a prop the frame description shows.
+    - Include a prop worn by, tied to or held by a character in the shot when
+      the framing shows that part of them, even if the description does not
+      repeat it: rope binding the wrists in a medium shot, a bag on a shoulder
+      in a wide.
+    - Leave out a prop the shot block places below frame, off-screen, behind
+      the camera, in another place, or not yet revealed.
+    - Leave out everything that does not fit the framing: a close-up of a face
+      shows no object twenty metres overhead and nothing held at the waist.
+    Use PROP-* IDs. Give an empty array when no prop is visible.
+
+    Why: each prop listed here is sent to the image model as a reference
+    picture, and the model draws what it is shown. A prop listed for a frame
+    that does not show it gets forced into the picture.
+
+  - real_size (on each Character / Location / Prop)
+
+    One short line saying how big the entity is in the real world, taken from
+    its Bible entry: the stated measurement, plus a plain comparison to a
+    standing adult or a hand. "20 m tall, about twelve times the height of a
+    standing adult." "5 cm long, held between two fingers." "160 cm standing,
+    reaches the Captain's shoulder." "2.5 m across, wider than a person is
+    tall." For a location, give the size of its dominant feature.
+
+    Set it null for an ordinary adult or an everyday object whose size nobody
+    would get wrong. Do not invent measurements the Bible does not give; a
+    comparison the Bible implies ("towers over the square") is fine.
+
+    Why: a reference picture carries no size. A 20 metre statue and a match
+    each fill their own canvas, and the image model otherwise guesses.
+
+  - based_on (on each Character / Location / Prop)
+
+    The ID of another Bible entity this one must visibly match because the
+    two are the same thing, person or place:
+    - the same object in another state (a ship drawn as a wireframe and the
+      same ship solid),
+    - the same performer in another guise or wardrobe,
+    - a part of, or a closer view of, a larger location (a statue's hand
+      within the plaza the statue stands in),
+    - a location the Bible says adjoins, opens off or is seen from another.
+    Point the later or more specific entry at the earlier or broader one.
+    Set it null when the entity stands alone. Never point an entity at itself.
+
+    Why: each reference picture is otherwise drawn from its own text alone,
+    and two states of one ship come back as two different ships.
+
 **Props named in continuity must exist in the Bible:**
 
   A shot's Continuity line names the props in play — "rope, wooden chair" —

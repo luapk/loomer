@@ -126,6 +126,21 @@ export const CharacterSchema = z.object({
     .describe(
       'The full Bible entry, paste-ready for prompt injection. Include every field present in the markdown — age, features, hair, build, face, wardrobe, distinguishing details, voice, micro-behaviour. Format as a flowing description suitable for direct prompt injection. Approximately 80-200 words.',
     ),
+  real_size: z
+    .string()
+    .nullable()
+    .optional()
+    .describe(
+      'How big this is in the real world, in one short line, taken from the Bible entry. Give the stated measurement and a plain comparison to a standing adult or a hand, e.g. "20 m tall, about twelve times the height of a standing adult", "5 cm long, held between two fingers", "160 cm standing, reaches the Captain\'s shoulder". null when the Bible gives no size and it is an ordinary adult or everyday object.',
+    ),
+  based_on: z
+    .string()
+    .regex(/^(CHAR|LOC|PROP)-[A-Z0-9-]+$/)
+    .nullable()
+    .optional()
+    .describe(
+      'The ID of another Bible entity this one must visibly match because it is the same thing or place: the same object in another state (a wireframe and a solid version of one ship), the same performer in another guise, a part of or closer view of a larger location, or a location the Bible says adjoins or is seen from another. Point the later or more specific entry at the earlier or broader one. null when it stands alone.',
+    ),
   reference_still_prompt: z
     .string()
     .describe(
@@ -166,6 +181,21 @@ export const LocationSchema = z.object({
     .describe(
       'The full Bible entry, paste-ready for shot prompts. Include geography, time of day, light direction, palette, textures, identifiable details, atmosphere. Approximately 100-200 words.',
     ),
+  real_size: z
+    .string()
+    .nullable()
+    .optional()
+    .describe(
+      'How big this is in the real world, in one short line, taken from the Bible entry. Give the stated measurement and a plain comparison to a standing adult or a hand, e.g. "20 m tall, about twelve times the height of a standing adult", "5 cm long, held between two fingers", "160 cm standing, reaches the Captain\'s shoulder". null when the Bible gives no size and it is an ordinary adult or everyday object.',
+    ),
+  based_on: z
+    .string()
+    .regex(/^(CHAR|LOC|PROP)-[A-Z0-9-]+$/)
+    .nullable()
+    .optional()
+    .describe(
+      'The ID of another Bible entity this one must visibly match because it is the same thing or place: the same object in another state (a wireframe and a solid version of one ship), the same performer in another guise, a part of or closer view of a larger location, or a location the Bible says adjoins or is seen from another. Point the later or more specific entry at the earlier or broader one. null when it stands alone.',
+    ),
   reference_still_prompt: z
     .string()
     .describe(
@@ -204,6 +234,21 @@ export const PropSchema = z.object({
   full_description: z
     .string()
     .describe('The full Bible entry, paste-ready. Approximately 40-150 words.'),
+  real_size: z
+    .string()
+    .nullable()
+    .optional()
+    .describe(
+      'How big this is in the real world, in one short line, taken from the Bible entry. Give the stated measurement and a plain comparison to a standing adult or a hand, e.g. "20 m tall, about twelve times the height of a standing adult", "5 cm long, held between two fingers", "160 cm standing, reaches the Captain\'s shoulder". null when the Bible gives no size and it is an ordinary adult or everyday object.',
+    ),
+  based_on: z
+    .string()
+    .regex(/^(CHAR|LOC|PROP)-[A-Z0-9-]+$/)
+    .nullable()
+    .optional()
+    .describe(
+      'The ID of another Bible entity this one must visibly match because it is the same thing or place: the same object in another state (a wireframe and a solid version of one ship), the same performer in another guise, a part of or closer view of a larger location, or a location the Bible says adjoins or is seen from another. Point the later or more specific entry at the earlier or broader one. null when it stands alone.',
+    ),
   reference_still_prompt: z
     .string()
     .nullable()
@@ -264,6 +309,13 @@ export const ShotContinuitySchema = z.object({
   props_introduced: z
     .array(z.string().regex(/^PROP-[A-Z0-9-]+$/))
     .describe('Props newly introduced in this shot.'),
+  props_in_frame: z
+    .array(z.string().regex(/^PROP-[A-Z0-9-]+$/))
+    .nullable()
+    .optional()
+    .describe(
+      'Props a viewer can actually SEE in this frame, given its framing. Narrower than props_persisting, which lists what exists in the story. Include a prop held, worn or carried by a character only if that part of them is in frame. Leave out anything the shot block places off-screen, below frame, behind camera, or not yet revealed. An empty array when no prop is visible.',
+    ),
   light_direction: z.string().describe('Where light comes from in this shot.'),
   time_of_day: z.string().describe('Specific time. e.g. "Late afternoon, ~4:30pm"'),
   screen_positions: z
