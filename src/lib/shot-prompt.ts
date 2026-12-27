@@ -14,6 +14,7 @@ import { styleTextForShot, buildPhotorealDeclaration } from './style-lock-prompt
 import { rewriteNegations } from './positive-phrasing';
 import { styleDirective } from './styles';
 import { buildAspectLine } from './aspect-ratio';
+import { framingOf } from './shot-size';
 
 export const WATERCOLOUR_STYLE =
   'Pencil sketch with simple watercolour wash. Clean hand-drawn pencil line work, loose gestural marks, flat areas of muted translucent watercolour colour, white paper showing through, minimal detail. Traditional storyboard illustration. No photorealism, no CGI, no digital art. Naturalistic human anatomy and facial proportions throughout — eyes sized as in real life, iris occupying roughly one-third of visible eye height with natural sclera visible on both sides. No enlarged irises, no anime-style or cartoon-style eye exaggeration, no chibi proportions, no Disney-inflated eyes.';
@@ -36,8 +37,9 @@ export const SINGLE_FRAME_GUARD =
 // framing decisions come from the storyboard skill's grammar — not from the
 // perspective/geometry of whichever reference image happens to be attached.
 export function buildGrammarLine(grammar: ParsedStoryboard['shots'][number]['grammar']): string {
+  const framing = framingOf(grammar.scale);
   const bits = [
-    `shot size ${grammar.scale}`,
+    framing ? `shot size ${framing.name} (${grammar.scale})` : `shot size ${grammar.scale}`,
     `camera angle ${grammar.angle}`,
     `lens ${grammar.lens}`,
     `screen direction ${grammar.screen_direction}`,
@@ -51,7 +53,11 @@ export function buildGrammarLine(grammar: ParsedStoryboard['shots'][number]['gra
     grammar.triangle_position ? `Camera position in the triangle system: ${grammar.triangle_position}.` : '',
     grammar.thirty_degree_check ? `Relation to adjacent shots: ${grammar.thirty_degree_check}.` : '',
   ].filter(Boolean).join(' ');
+  // The size as a trade code is a weak signal next to reference pictures; what
+  // fills the frame is one the model follows.
+  const fills = framing ? `FRAMING (authoritative): ${framing.name}. ${framing.fills}\n` : '';
   return (
+    fills +
     `CAMERA GRAMMAR (authoritative — the frame's composition, perspective, and camera placement MUST follow this, never the geometry of any reference image): ${bits.join(', ')}.\n` +
     `SPATIAL STAGING (authoritative — classical film grammar, obey exactly): ${staging} ` +
     'Apply the 180-degree rule: the camera stays on its established side of the line of interest, so every character holds the SAME screen side (left/right) and the SAME eyeline direction they hold in adjacent shots of this scene. ' +
@@ -67,8 +73,10 @@ export interface ShotPromptOptions {
   /** Drives register selection within the style lock. */
   shotNumber?: number;
   grammar?: ParsedStoryboard['shots'][number]['grammar'];
-  /** What must be visibly true in this frame — see src/lib/shot-state.ts. */
+  /** The condition of each prop the frame shows — see src/lib/shot-state.ts. */
   storyState?: string;
+  /** How big everything in frame really is — see src/lib/scale-ledger.ts. */
+  scale?: string;
 }
 
 export function buildShotPrompt({
@@ -78,12 +86,13 @@ export function buildShotPrompt({
   shotNumber,
   grammar,
   storyState,
+  scale,
 }: ShotPromptOptions): string {
   const grammarLine = grammar ? `${buildGrammarLine(grammar)}\n\n` : '';
   // Negated performance direction ("he is not smiling yet") reads as topic
   // emphasis to an image model and produces the opposite of what it asks for.
   const body = rewriteNegations(keyFramePrompt);
-  const stateBlock = storyState ? `\n\n${storyState}` : '';
+  const stateBlock = [scale, storyState].filter(Boolean).map((block) => `\n\n${block}`).join('');
   // The frame shape leads, alongside the single-frame guard: both describe the
   // canvas itself rather than anything in it.
   const head = `${SINGLE_FRAME_GUARD}\n\n${buildAspectLine(styleLock.aspect_ratio)}`;

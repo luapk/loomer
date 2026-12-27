@@ -12,6 +12,7 @@ import { buildStoryStateLine } from '@/src/lib/shot-state';
 import { buildShotPrompt, buildStyleDeclaration } from '@/src/lib/shot-prompt';
 import { modelAspectRatio } from '@/src/lib/aspect-ratio';
 import { computeFrameInputs, shotConditioning, attachedReferences } from '@/src/lib/frame-inputs';
+import { buildScaleBlock } from '@/src/lib/scale-ledger';
 import { fetchImageAsBase64, renderShotImage, type LoadedImage } from '@/src/lib/shot-render';
 import { buildScreenBindingLine } from '@/src/lib/screen-binding';
 import { pickSceneMaster, renderOrder, usesSceneMaster } from '@/src/lib/scene-master';
@@ -293,6 +294,7 @@ export async function POST(
                   shotNumber: shot.shot_number,
                   grammar: shot.grammar,
                   storyState: buildStoryStateLine(parsed, shot, { excluded: leftOut }),
+                  scale: buildScaleBlock(parsed, shot, { excluded: leftOut }),
                 });
                 const styleDeclaration = buildStyleDeclaration(
                   renderStyle,

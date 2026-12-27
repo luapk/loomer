@@ -12,6 +12,7 @@ import { buildStoryStateLine } from '@/src/lib/shot-state';
 import { buildShotPrompt, buildStyleDeclaration } from '@/src/lib/shot-prompt';
 import { modelAspectRatio } from '@/src/lib/aspect-ratio';
 import { computeFrameInputs, shotConditioning, attachedReferences } from '@/src/lib/frame-inputs';
+import { buildScaleBlock } from '@/src/lib/scale-ledger';
 import { variationIdsForPrompts } from '@/src/lib/frame-edit';
 import { masterFor, usesSceneMaster } from '@/src/lib/scene-master';
 import { fetchImageAsBase64, renderShotImage, type LoadedImage } from '@/src/lib/shot-render';
@@ -127,6 +128,7 @@ export async function POST(
     shotNumber: shot.shot_number,
     grammar: grammarForRegen,
     storyState: buildStoryStateLine(parsed, shot, { excluded, prompt: keyFrameText }),
+    scale: buildScaleBlock(parsed, shot, { excluded, prompt: keyFrameText }),
   });
   if (variations.length > 0) {
     // For OTS / dirty-single variations, inject the shot's character names so the model

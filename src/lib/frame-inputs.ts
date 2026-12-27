@@ -15,6 +15,7 @@
 import type { ParsedStoryboard } from '../schema/storyboard';
 import { isVoiceOnlyCharacter } from './character-identity';
 import { buildStoryStateLine } from './shot-state';
+import { buildScaleBlock } from './scale-ledger';
 import { propsInFrame } from './props-in-frame';
 import { isTightFraming } from './shot-size';
 import { styleTextForShot } from './style-lock-prompt';
@@ -202,6 +203,7 @@ export function computeFrameInputs({
         JSON.stringify(shot.grammar).replace(/\bshots?\s+\d{1,3}(?:\s*[-–—]\s*\d{1,3})?/gi, 'shot#'),
         JSON.stringify(shot.continuity.screen_positions ?? null),
         buildStoryStateLine(parsed, shot, { excluded, prompt: promptOverride }),
+        buildScaleBlock(parsed, shot, { excluded, prompt: promptOverride }),
       ].join('\u0001'),
     ),
     refs,
