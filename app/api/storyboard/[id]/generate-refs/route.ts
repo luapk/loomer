@@ -1,3 +1,5 @@
+import { fetchImageAsBase64 } from '@/src/lib/shot-render';
+import { PLAIN_SURFACES_RULE, referenceBases, sameSubjectNote } from '@/src/lib/reference-rules';
 import { NextRequest, NextResponse } from 'next/server';
 import { GoogleGenAI, Modality } from '@google/genai';
 import { put } from '@vercel/blob';
@@ -27,7 +29,8 @@ const REF_PREAMBLE =
   'Single subject only, plain or simple background, single moment, single viewpoint. ' +
   'DO NOT include: text overlays, captions, labels, scene descriptors, temporal markers ("present day", "1962"), ' +
   'split panels, before/after panels, collages, multiple time periods, or multiple scenes. ' +
-  'The image must contain ONLY the entity described below and nothing else that tells a story.';
+  'The image must contain ONLY the entity described below and nothing else that tells a story. ' +
+  PLAIN_SURFACES_RULE;
 
 function buildPrompt(
   entity: RefEntity,
@@ -59,19 +62,23 @@ async function generateOneImage(
   // Style reference images are passed as the first conditioning parts in
   // STYLE_REF mode — a named style carries up to 4 of them.
   styleRefImages: { data: string; mimeType: string }[] = [],
+  /** A picture of the entity this one has to match, with the note that introduces it. */
+  sameSubject: { img: { data: string; mimeType: string }; note: string } | null = null,
 ): Promise<{ data: string; mimeType: string }> {
   const delays = [5000, 15000, 30000];
   // eslint-disable-next-line @typescript-eslint/no-explicit-any -- GoogleGenAI Part type varies by version
-  const contents: any = styleRefImages.length > 0
-    ? [{
-        role: 'user',
-        parts: [
-          { text: '[STYLE REFERENCE: The image(s) below define one visual style — match its colour palette, lighting, rendering technique, and texture exactly. Do NOT copy any subject, character, or composition from them.]' },
-          ...styleRefImages.map((img) => ({ inlineData: { data: img.data, mimeType: img.mimeType } })),
-          { text: prompt },
-        ],
-      }]
-    : prompt;
+  const parts: any[] = [];
+  if (sameSubject) {
+    parts.push({ text: sameSubject.note });
+    parts.push({ inlineData: { data: sameSubject.img.data, mimeType: sameSubject.img.mimeType } });
+  }
+  if (styleRefImages.length > 0) {
+    parts.push({ text: '[STYLE REFERENCE: The image(s) below define one visual style — match its colour palette, lighting, rendering technique, and texture exactly. Do NOT copy any subject, character, or composition from them.]' });
+    for (const img of styleRefImages) parts.push({ inlineData: { data: img.data, mimeType: img.mimeType } });
+  }
+  parts.push({ text: prompt });
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any -- as above
+  const contents: any = parts.length > 1 ? [{ role: 'user', parts }] : prompt;
   for (let attempt = 0; attempt <= delays.length; attempt++) {
     try {
       // IMAGE-only modality prevents Gemini from producing annotated
@@ -267,6 +274,13 @@ export async function POST(
         // generateOneImage already retries on 429 with backoff, so transient
         // rate-limit pressure degrades gracefully rather than failing the run.
         const ENTITY_CONCURRENCY = 3;
+        const bases = referenceBases(parsed);
+        const displayNames = Object.fromEntries(entities.map((e) => [e.id, (e.name.split(/\s[—–]\s/)[0] ?? e.name).trim()]));
+        // The picture to match: the approved still, else the first one made
+        // in this run, else whatever the entity already had.
+        const freshStill: Record<string, string> = {};
+        const stillFor = (entityId: string) =>
+          existing[entityId]?.selected ?? freshStill[entityId] ?? existing[entityId]?.candidates[0];
         const processEntity = async (entity: RefEntity, i: number) => {
           const entityStart = Date.now();
           send({ type: 'entity_start', entityId: entity.id, entityName: entity.name, entityType: entity.type, index: i, total: entitiesToGenerate.length });
@@ -278,11 +292,20 @@ export async function POST(
           try {
             const prompt = buildPrompt(entity, renderStyle, parsed.style_lock, styleSummary ?? undefined);
 
+            // An entity that is another one in a different state, guise or
+            // view is drawn from that one's picture, so the two match.
+            const baseId = bases[entity.id];
+            const baseUrl = baseId ? (stillFor(baseId) ?? null) : null;
+            const baseImg = baseUrl ? await fetchImageAsBase64(baseUrl) : null;
+            const sameSubject = baseId && baseImg
+              ? { img: baseImg, note: sameSubjectNote(displayNames[baseId] ?? baseId) }
+              : null;
+
             // 2 candidates in parallel per entity: small enough fan-out (2 concurrent
             // calls max) that rate limiting is not a concern.
             const candidateResults = await Promise.allSettled(
               [0, 1].map(async (j): Promise<string> => {
-                const img = await generateOneImage(ai, model, prompt, styleRefImages);
+                const img = await generateOneImage(ai, model, prompt, styleRefImages, sameSubject);
                 const url = await uploadCandidate(id, entity.id, j, img, runId);
                 send({ type: 'entity_candidate', entityId: entity.id, url, index: j });
                 return url;
@@ -323,6 +346,8 @@ export async function POST(
               ...(errorMsg ? { error: errorMsg } : {}),
             });
 
+            if (aiCandidates[0]) freshStill[entity.id] = aiCandidates[0];
+
             if (candidates.length > 0) {
               send({ type: 'entity_done', entityId: entity.id, candidates, durationMs: Date.now() - entityStart });
             } else {
@@ -337,16 +362,24 @@ export async function POST(
           }
         };
 
-        // Simple worker pool: ENTITY_CONCURRENCY workers pull from a shared index.
-        let nextIndex = 0;
-        await Promise.all(
-          Array.from({ length: Math.min(ENTITY_CONCURRENCY, entitiesToGenerate.length) }, async () => {
-            while (nextIndex < entitiesToGenerate.length) {
-              const i = nextIndex++;
-              await processEntity(entitiesToGenerate[i]!, i);
-            }
-          }),
-        );
+        // Two passes: entities that stand alone first, then those drawn to
+        // match one of them, once there is a picture to match.
+        const indexOf = new Map(entitiesToGenerate.map((e, i) => [e.id, i]));
+        const inThisRun = new Set(entitiesToGenerate.map((e) => e.id));
+        const waits = (e: RefEntity) => { const b = bases[e.id]; return Boolean(b && inThisRun.has(b)); };
+        const runPool = async (batch: RefEntity[]) => {
+          let next = 0;
+          await Promise.all(
+            Array.from({ length: Math.min(ENTITY_CONCURRENCY, batch.length) }, async () => {
+              while (next < batch.length) {
+                const entity = batch[next++]!;
+                await processEntity(entity, indexOf.get(entity.id)!);
+              }
+            }),
+          );
+        };
+        await runPool(entitiesToGenerate.filter((e) => !waits(e)));
+        await runPool(entitiesToGenerate.filter(waits));
 
         await db.storyboard.update({ where: { id }, data: { status: 'REFS_PENDING' } });
         send({ type: 'done', total: entitiesToGenerate.length });

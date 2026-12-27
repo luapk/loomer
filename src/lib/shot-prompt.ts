@@ -27,6 +27,8 @@ export const SINGLE_FRAME_GUARD =
   'Render ONE single continuous frame — a single photographic moment in a single location. ' +
   'DO NOT produce a split-screen, diptych, side-by-side panels, before/after panels, inset images, ' +
   'picture-in-picture, collage, or any multi-panel layout. DO NOT add text overlays, captions, or labels. ' +
+  'Lettering, numerals, logos, engraving and signage appear ONLY where the description below spells out the exact text; ' +
+  'every other surface, object and garment stays plain and unmarked. ' +
   'If the description below mentions a "match cut", "intercut", "meanwhile", or another shot/timeline, ' +
   'ignore that editorial language entirely and depict ONLY this one shot\'s frozen moment.';
 

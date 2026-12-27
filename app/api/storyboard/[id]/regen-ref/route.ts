@@ -10,6 +10,7 @@ import type { ParsedStoryboard } from '@/src/schema/storyboard';
 import { PHOTOREAL_STYLE } from '@/src/lib/photoreal-style';
 import { RESTYLE_IDENTITY_NOTE, styleKey, withMadeIn } from '@/src/lib/ref-style';
 import { fetchImageAsBase64 } from '@/src/lib/shot-render';
+import { PLAIN_SURFACES_RULE, referenceBases, sameSubjectNote } from '@/src/lib/reference-rules';
 
 export const dynamic = 'force-dynamic';
 export const maxDuration = 300;
@@ -26,16 +27,16 @@ function buildPrompt(
   styleSummary?: string | null,
 ): string {
   if (renderStyle === 'WATERCOLOUR_SKETCH') {
-    return `Style: ${WATERCOLOUR_STYLE}\n\n${basePrompt}`;
+    return `Style: ${WATERCOLOUR_STYLE}\n\n${PLAIN_SURFACES_RULE}\n\n${basePrompt}`;
   }
   if (renderStyle === 'STYLE_REF') {
     // The conditioning images carry the look; the summary states it in words
     // so a fine-tune doesn't drift off-style.
     return styleSummary
-      ? `Style: ${styleSummary}\n\n${basePrompt}`
-      : basePrompt;
+      ? `Style: ${styleSummary}\n\n${PLAIN_SURFACES_RULE}\n\n${basePrompt}`
+      : `${PLAIN_SURFACES_RULE}\n\n${basePrompt}`;
   }
-  return `Style: ${PHOTOREAL_STYLE}\n\n${basePrompt}`;
+  return `Style: ${PHOTOREAL_STYLE}\n\n${PLAIN_SURFACES_RULE}\n\n${basePrompt}`;
 }
 
 async function generateOneImage(
@@ -43,13 +44,13 @@ async function generateOneImage(
   model: string,
   prompt: string,
   styleRefImages: { data: string; mimeType: string }[] = [],
-  /** The approved still, when the same subject is being re-rendered in a new look. */
-  identity: { data: string; mimeType: string } | null = null,
+  /** A picture of the same subject, with the note saying how to use it. */
+  identity: { data: string; mimeType: string; note: string } | null = null,
 ): Promise<{ data: string; mimeType: string }> {
   // eslint-disable-next-line @typescript-eslint/no-explicit-any -- GoogleGenAI Part type varies by version
   const parts: any[] = [];
   if (identity) {
-    parts.push({ text: RESTYLE_IDENTITY_NOTE });
+    parts.push({ text: identity.note });
     parts.push({ inlineData: { data: identity.data, mimeType: identity.mimeType } });
   }
   if (styleRefImages.length > 0) {
@@ -178,15 +179,30 @@ export async function POST(
 
   const finalPrompt = buildPrompt(enrichedBase, renderStyle, parsed.style_lock, styleSummary);
 
-  let identity: { data: string; mimeType: string } | null = null;
+  let identity: { data: string; mimeType: string; note: string } | null = null;
   if (restyle) {
     const approved = (await getReferenceStills(db, id))[entityId]?.selected ?? null;
-    identity = approved ? await fetchImageAsBase64(approved) : null;
+    const approvedImg = approved ? await fetchImageAsBase64(approved) : null;
+    identity = approvedImg ? { ...approvedImg, note: RESTYLE_IDENTITY_NOTE } : null;
     if (!identity) {
       return NextResponse.json(
         { error: 'There is no approved reference to re-render for this entity.', code: 'NOTHING_APPROVED' },
         { status: 422 },
       );
+    }
+  }
+
+  // An entity that is another one in a different state, guise or view is
+  // redrawn from that one's approved picture, so the two keep matching.
+  if (!restyle) {
+    const baseId = referenceBases(parsed)[entityId];
+    if (baseId) {
+      const baseStill = (await getReferenceStills(db, id))[baseId];
+      const baseUrl = baseStill?.selected ?? baseStill?.candidates[0] ?? null;
+      const baseImg = baseUrl ? await fetchImageAsBase64(baseUrl) : null;
+      const base = [...parsed.characters, ...parsed.locations, ...parsed.props].find((e) => e.id === baseId);
+      const baseName = (base?.name.split(/\s[—–]\s/)[0] ?? baseId).trim();
+      if (baseImg) identity = { ...baseImg, note: sameSubjectNote(baseName) };
     }
   }
 
