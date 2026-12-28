@@ -343,6 +343,9 @@ test.describe('rendering the board again', () => {
     const seen = await asked(page, id);
 
     await page.goto(`/storyboard/${id}`);
+    // A finished board keeps redoing it out of the way until asked.
+    await expect(page.getByTestId('render-board')).toHaveCount(0);
+    await page.getByTestId('look-toggle').click();
     const button = page.getByTestId('render-board');
     await expect(button).toHaveText(/Re-render the board/);
     await button.click();
@@ -362,6 +365,51 @@ test.describe('rendering the board again', () => {
     await button.click();
     await expect.poll(() => seen.url).not.toBeNull();
     expect(seen.url).not.toContain('shots=');
+  });
+});
+
+test.describe('the look and model panel', () => {
+  test.setTimeout(90_000);
+
+  test('folds to one line once the board has frames, and opens when asked', async ({ page }) => {
+    const email = uniqueEmail('fold');
+    await signUp(page, email);
+    const id = await seedBoard(email);
+    await page.goto(`/storyboard/${id}`);
+
+    const panel = page.getByTestId('look-panel');
+    await expect(panel).toHaveAttribute('data-open', 'false');
+    // Folded, it still says what the board was made with.
+    await expect(page.getByTestId('look-summary')).toContainText('Photoreal');
+    await expect(page.getByTestId('look-summary')).toContainText('Nano Banana');
+    await expect(page.getByTestId('image-model')).toHaveCount(0);
+    await expect(panel).not.toContainText('Redo stills');
+
+    await page.getByTestId('look-toggle').click();
+    await expect(panel).toHaveAttribute('data-open', 'true');
+    await expect(page.getByTestId('image-model')).toBeVisible();
+    await expect(panel).toContainText('Redo stills');
+    await expect(panel).toContainText('Watercolour sketch');
+
+    // It stays as the user left it when they move between tabs.
+    await page.getByRole('tab', { name: /Elements/ }).click();
+    await expect(page.getByTestId('look-panel')).toHaveAttribute('data-open', 'true');
+
+    await page.getByTestId('look-toggle').click();
+    await expect(page.getByTestId('look-panel')).toHaveAttribute('data-open', 'false');
+  });
+
+  test('stays open, with nothing to fold, before any frame is rendered', async ({ page }) => {
+    const email = uniqueEmail('nofold');
+    await signUp(page, email);
+    const id = await seedBoard(email);
+    await db().shotFrame.deleteMany({ where: { storyboard_id: id } });
+    await page.goto(`/storyboard/${id}`);
+    await page.getByRole('tab', { name: /Elements/ }).click();
+
+    await expect(page.getByTestId('look-panel')).toHaveAttribute('data-open', 'true');
+    await expect(page.getByTestId('image-model')).toBeVisible();
+    await expect(page.getByTestId('look-toggle')).toHaveCount(0);
   });
 });
 

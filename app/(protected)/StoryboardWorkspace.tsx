@@ -9,7 +9,7 @@ import {
   Loader2, ChevronRight, AlertTriangle, RefreshCw,
   Camera, Paintbrush, Check, ImageIcon, Upload,
   Film, Download, ScanEye, Pencil, Bell, BellOff, X,
-  ChevronLeft, ChevronRight as ChevronRightIcon, Plus, GripVertical, Trash2,
+  ChevronLeft, ChevronRight as ChevronRightIcon, ChevronDown, ChevronUp, Plus, GripVertical, Trash2,
 } from 'lucide-react';
 import dynamic from 'next/dynamic';
 import { CameraArrows } from './CameraArrows';
@@ -106,6 +106,8 @@ export function StoryboardWorkspace({ initialStoryboardId }: { initialStoryboard
   const [state, setState] = useState<State>({ phase: 'empty' });
 
   const [renderStyle, setRenderStyle] = useState<RenderStyle>('PHOTOREAL');
+  // The look and model panel: null follows the board (folded once frames exist).
+  const [lookOpen, setLookOpen] = useState<boolean | null>(null);
   // Photoreal only: lay each scene's frames out against its wide shot.
   const [sceneMaster, setSceneMaster] = useState(false);
   // Reference URL → the look it was made in. Kept apart from refStills because
@@ -1641,6 +1643,67 @@ export function StoryboardWorkspace({ initialStoryboardId }: { initialStoryboard
   const imagesComplete = totalEntities > 0 && approvedCount === totalEntities;
   const boardsComplete = state.phase === 'shots_done';
 
+  // Pieces of the look and model panel that show whether it is open or folded.
+  const bellButton = (
+    <button
+      type="button"
+      onClick={() => setNotifyWhenDone((v) => !v)}
+      title={notifyWhenDone ? 'We’ll ping you when it’s done. Click to turn off.' : 'Ping me when it’s done'}
+      className={`h-9 w-9 flex items-center justify-center rounded-full border transition-[background-color,border-color,color,transform] duration-200 active:scale-95 ${
+        notifyWhenDone
+          ? 'border-stone-950 bg-stone-950 text-white'
+          : 'border-stone-200 bg-white text-stone-500 hover:border-stone-950 hover:text-stone-950'
+      }`}
+    >
+      {notifyWhenDone ? <Bell className="h-3.5 w-3.5" /> : <BellOff className="h-3.5 w-3.5" />}
+    </button>
+  );
+  // Check continuity: only once boards exist.
+  const continuityButton = hasBoards && (
+  <button
+    type="button"
+    onClick={() => { if ('id' in state) void runContinuityCheck(state.id); }}
+    disabled={continuityChecking}
+    title={continuityChecking ? 'Checking the cuts' : 'Check continuity'}
+    className="h-9 w-9 flex items-center justify-center rounded-full border border-stone-200 bg-white text-stone-500 hover:border-stone-950 hover:text-stone-950 transition-[border-color,color,transform] duration-200 active:scale-95 disabled:opacity-50"
+  >
+    {continuityChecking ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <ScanEye className="h-3.5 w-3.5" />}
+  </button>
+);
+  const refsProgress = (
+    <div className="flex items-center gap-2 text-[13px] font-semibold text-stone-900">
+      <Loader2 className="h-3.5 w-3.5 animate-spin" />
+      {refsCurrentEntity ? `Casting ${entityDisplayName(refsCurrentEntity)}` : 'Making stills'}
+      {totalEntities > 0 && refsStartedAt > 0 && (
+        <StageCountdown stage="refs" done={refsSettled} total={totalEntities} startedAt={refsStartedAt} />
+      )}
+    </div>
+  );
+  const framesProgress = (
+    <div className="flex items-center gap-2 text-[13px] font-semibold text-stone-900">
+      <Loader2 className="h-3.5 w-3.5 animate-spin" />
+      Rendering frames
+      {framesRunTotal > 0 && framesStartedAt > 0 && (
+        <StageCountdown stage="frames" done={framesRunDone} total={framesRunTotal} startedAt={framesStartedAt} />
+      )}
+    </div>
+  );
+
+  // Once frames exist, the look and the model are settings for a redo, not
+  // the next step, so the panel folds to one line until asked for.
+  const lookFoldable = framesDone > 0 || shotsGenerating;
+  const lookFolded = lookFoldable && !(lookOpen ?? false);
+  const lookName =
+    renderStyle === 'PHOTOREAL' ? 'Photoreal'
+      : renderStyle === 'WATERCOLOUR_SKETCH' ? 'Watercolour sketch'
+        : (savedStyles.find((style) => style.id === styleId)?.name ?? 'Your style');
+  // The list from Google arrives a moment after the board; a model the tool
+  // already knows has a name without waiting for it.
+  const modelName =
+    pickerModels(availableModels, imageModel).find((model) => model.id === imageModel)?.label
+    ?? knownImageModel(imageModel)?.label
+    ?? null;
+
   // The board's declared frame shape. Frames are rendered on the nearest canvas
   // the model offers and shown cropped to the exact ratio.
   const boardAspect: string | null = 'parsedJson' in state
@@ -1841,12 +1904,65 @@ export function StoryboardWorkspace({ initialStoryboardId }: { initialStoryboard
 
       {/* ── Settings panel — only when storyboard is loaded ── */}
       {isLoaded && 'parsedJson' in state && (activeTab === 'images' || activeTab === 'boards') && (
-        <div className="glass rounded-3xl p-6 space-y-6 animate-rise">
-          <div>
-            <h3 className="text-lg font-extrabold tracking-tight text-stone-950">The look</h3>
-            <p className="text-[13px] text-stone-500 mt-0.5">
-              Pick a style. Every still and frame follows it.
+        lookFolded ? (
+        <div className="glass rounded-3xl px-5 py-4 flex flex-wrap items-center gap-x-4 gap-y-3 animate-rise" data-testid="look-panel" data-open="false">
+          <div className="min-w-0 flex-1 basis-48">
+            <p className="eyebrow">The look</p>
+            <p className="mt-0.5 truncate text-[15px] font-extrabold tracking-tight text-stone-950" data-testid="look-summary">
+              {lookName}
+              {modelName && <span className="font-semibold text-stone-500"> · {modelName}</span>}
             </p>
+          </div>
+          <div className="flex flex-wrap items-center gap-2">
+            {bellButton}
+            {continuityButton}
+            {state.phase === 'generating_refs' ? refsProgress : shotsGenerating ? framesProgress : !boardComplete && hasAnyApproved && state.phase !== 'parsed' && (
+              <Button
+                onClick={() => { void startShotGeneration(state.id); }}
+                disabled={modelsLoading}
+                size="sm"
+                data-testid="render-board"
+              >
+                <Film className="h-3.5 w-3.5" />
+                Render the rest
+              </Button>
+            )}
+            <Button
+              variant="secondary"
+              size="sm"
+              aria-expanded={false}
+              onClick={() => setLookOpen(true)}
+              data-testid="look-toggle"
+            >
+              Change look or redo
+              <ChevronDown className="h-3.5 w-3.5" />
+            </Button>
+          </div>
+        </div>
+        ) : (
+        <div className="glass rounded-3xl p-6 space-y-6 animate-rise" data-testid="look-panel" data-open="true">
+          <div className="flex items-start justify-between gap-4">
+            <div>
+              <h3 className="text-lg font-extrabold tracking-tight text-stone-950">The look</h3>
+              <p className="text-[13px] text-stone-500 mt-0.5">
+                {lookFoldable
+                  ? 'A change here applies to what you render next. Redo the stills, then re-render the board.'
+                  : 'Pick a style. Every still and frame follows it.'}
+              </p>
+            </div>
+            {lookFoldable && (
+              <Button
+                variant="secondary"
+                size="sm"
+                aria-expanded
+                onClick={() => setLookOpen(false)}
+                className="flex-shrink-0"
+                data-testid="look-toggle"
+              >
+                Hide
+                <ChevronUp className="h-3.5 w-3.5" />
+              </Button>
+            )}
           </div>
 
           {/* Style picker — house looks plus the director's saved styles */}
@@ -1950,41 +2066,13 @@ export function StoryboardWorkspace({ initialStoryboardId }: { initialStoryboard
           {/* Action row */}
           <div className="flex items-center justify-between pt-1 flex-wrap gap-3">
             <div className="flex items-center gap-2">
-              <button
-                type="button"
-                onClick={() => setNotifyWhenDone((v) => !v)}
-                title={notifyWhenDone ? 'We’ll ping you when it’s done. Click to turn off.' : 'Ping me when it’s done'}
-                className={`h-9 w-9 flex items-center justify-center rounded-full border transition-[background-color,border-color,color,transform] duration-200 active:scale-95 ${
-                  notifyWhenDone
-                    ? 'border-stone-950 bg-stone-950 text-white'
-                    : 'border-stone-200 bg-white text-stone-500 hover:border-stone-950 hover:text-stone-950'
-                }`}
-              >
-                {notifyWhenDone ? <Bell className="h-3.5 w-3.5" /> : <BellOff className="h-3.5 w-3.5" />}
-              </button>
-              {/* Check continuity — icon button, only once boards exist */}
-              {hasBoards && (
-                <button
-                  type="button"
-                  onClick={() => { if ('id' in state) void runContinuityCheck(state.id); }}
-                  disabled={continuityChecking}
-                  title={continuityChecking ? 'Checking the cuts' : 'Check continuity'}
-                  className="h-9 w-9 flex items-center justify-center rounded-full border border-stone-200 bg-white text-stone-500 hover:border-stone-950 hover:text-stone-950 transition-[border-color,color,transform] duration-200 active:scale-95 disabled:opacity-50"
-                >
-                  {continuityChecking ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <ScanEye className="h-3.5 w-3.5" />}
-                </button>
-              )}
+              {bellButton}
+              {continuityButton}
             </div>
             <div className="flex items-center gap-2 flex-wrap">
               {/* Ref generation */}
               {state.phase === 'generating_refs' ? (
-                <div className="flex items-center gap-2 text-[13px] font-semibold text-stone-900">
-                  <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                  {refsCurrentEntity ? `Casting ${entityDisplayName(refsCurrentEntity)}` : 'Making stills'}
-                  {totalEntities > 0 && refsStartedAt > 0 && (
-                    <StageCountdown stage="refs" done={refsSettled} total={totalEntities} startedAt={refsStartedAt} />
-                  )}
-                </div>
+                refsProgress
               ) : (
                 <Button
                   onClick={() => {
@@ -2027,13 +2115,7 @@ export function StoryboardWorkspace({ initialStoryboardId }: { initialStoryboard
               {/* Generate boards — only once some refs are approved */}
               {(state.phase === 'refs_done' || state.phase === 'shots_done' || state.phase === 'generating_shots') && hasAnyApproved && (
                 shotsGenerating ? (
-                  <div className="flex items-center gap-2 text-[13px] font-semibold text-stone-900">
-                    <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                    Rendering frames
-                    {framesRunTotal > 0 && framesStartedAt > 0 && (
-                      <StageCountdown stage="frames" done={framesRunDone} total={framesRunTotal} startedAt={framesStartedAt} />
-                    )}
-                  </div>
+                  framesProgress
                 ) : (
                   <Button
                     onClick={() => { void startShotGeneration(state.id, boardComplete ? allShotNumbers : undefined); }}
@@ -2097,6 +2179,7 @@ export function StoryboardWorkspace({ initialStoryboardId }: { initialStoryboard
             </div>
           )}
         </div>
+        )
       )}
 
       {/* ── Tab content ── */}
