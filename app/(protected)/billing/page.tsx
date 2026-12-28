@@ -8,7 +8,8 @@ import { offeredModels } from '@/src/lib/image-models';
 import { Badge } from '@/src/components/ui/badge';
 import { AdminGrantPanel } from './AdminGrantPanel';
 import { BuyCredits } from './BuyCredits';
-import { PACKS, isConfigured as stripeConfigured } from '@/src/lib/stripe';
+import { isConfigured as stripeConfigured } from '@/src/lib/stripe';
+import { typicalBoardCost, boardsFrom, TYPICAL_BOARD } from '@/src/lib/board-cost';
 
 export const dynamic = 'force-dynamic';
 
@@ -43,6 +44,12 @@ export default async function BillingPage() {
     }),
   ]);
 
+  // Boards are quoted on the cheapest model on offer, and named as such.
+  const cheapest = imageModels.reduce<(typeof imageModels)[number] | null>(
+    (low, model) => (!low || model.credits < low.credits ? model : low), null);
+  const perImage = cheapest?.credits ?? 1;
+  const boardsLeft = boardsFrom(balance, perImage);
+
   return (
     <div className="max-w-3xl mx-auto px-6 py-12 space-y-8">
       <div>
@@ -66,11 +73,11 @@ export default async function BillingPage() {
             <p className="slate text-7xl text-stone-950 mt-3">
               {balance} <span className="text-base font-bold tracking-normal text-stone-400">credits</span>
             </p>
-            {balance <= 20 && (
-              <p className="text-sm text-amber-700 mt-2">
-                Running low. That&rsquo;s about {Math.max(0, Math.floor(balance / 42))} more boards.
-              </p>
-            )}
+            <p className={`text-sm font-medium mt-2 ${boardsLeft === 0 ? 'text-amber-700' : 'text-stone-500'}`} data-testid="balance-boards">
+              {boardsLeft === 0
+                ? `Not enough for a full board. A typical one uses about ${typicalBoardCost(perImage)}.`
+                : `Enough for about ${boardsLeft} ${boardsLeft === 1 ? 'board' : 'boards'}${cheapest ? ` on ${cheapest.label}` : ''}.`}
+            </p>
           </>
         )}
       </div>
@@ -78,16 +85,7 @@ export default async function BillingPage() {
       {/* Packs */}
       <div className="space-y-3">
         <h2 className="text-xl font-extrabold tracking-tight text-stone-950">Top up</h2>
-        <BuyCredits
-          configured={stripeConfigured()}
-          packs={PACKS.map((p) => ({
-            id: p.id,
-            label: p.label,
-            credits: p.credits,
-            note: p.note,
-            highlight: p.id === 'medium',
-          }))}
-        />
+        <BuyCredits configured={stripeConfigured()} balance={balance} perImage={perImage} />
       </div>
 
       {/* What things cost */}
@@ -95,21 +93,29 @@ export default async function BillingPage() {
         <h2 className="text-xl font-extrabold tracking-tight text-stone-950">What things cost</h2>
         <div className="glass rounded-3xl divide-y divide-black/[0.06]">
           {imageModels.map(({ id: model, label, description, credits: cost }) => (
-            <div key={model} className="flex items-center justify-between px-5 py-3">
-              <span className="text-sm font-semibold text-stone-800">{label} · {description}</span>
-              <span className="num text-sm font-bold text-stone-950">
-                {cost} {cost === 1 ? 'credit' : 'credits'} / image
+            <div key={model} className="flex items-center justify-between gap-4 px-5 py-3" data-testid={`price-${model}`}>
+              <span className="min-w-0">
+                <span className="block text-sm font-bold text-stone-950">{label}</span>
+                <span className="block text-xs font-medium text-stone-500">{description}</span>
+              </span>
+              <span className="flex-shrink-0 text-right">
+                <span className="num block text-sm font-bold text-stone-950">
+                  {cost} {cost === 1 ? 'credit' : 'credits'} a picture
+                </span>
+                <span className="num block text-xs font-medium text-stone-500">
+                  about {typicalBoardCost(cost)} a board
+                </span>
               </span>
             </div>
           ))}
           <div className="flex items-center justify-between px-5 py-3">
-            <span className="text-sm font-semibold text-stone-800">Reading a script</span>
+            <span className="text-sm font-bold text-stone-950">Reading a script</span>
             <span className="num text-sm font-bold text-stone-950">{PARSE_CREDIT_COST} credits</span>
           </div>
         </div>
         <p className="text-xs font-medium text-stone-500">
-          A typical 24-shot board uses about 42 credits on Flash, stills included.
-          Anything that fails to render is refunded.
+          A board here means {TYPICAL_BOARD.frames} frames and {TYPICAL_BOARD.elements} characters, places and props,
+          stills included. Anything that fails to render is refunded.
         </p>
       </div>
 

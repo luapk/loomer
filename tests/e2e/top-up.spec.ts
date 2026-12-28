@@ -158,7 +158,59 @@ test.describe('cost before a render', () => {
   });
 });
 
-test.describe('checkout', () => {
+test.describe('the billing page', () => {
+  test('packs say what they buy, and one is picked out', async ({ page }) => {
+    const email = uniqueEmail();
+    await signUp(page, email);
+    await page.goto('/billing');
+
+    await expect(page.getByTestId('pack-small')).toContainText('Starter');
+    await expect(page.getByTestId('pack-small')).toContainText('About 3 boards');
+    const medium = page.getByTestId('pack-medium');
+    await expect(medium).toHaveAttribute('data-picked', 'true');
+    await expect(medium).toContainText('25 credits free');
+    await expect(medium).toContainText('About 9 boards');
+    await expect(page.getByTestId('pack-large')).toContainText('100 credits free');
+    await expect(page.getByTestId('pack-large')).toContainText('About 20 boards');
+  });
+
+  test('the balance is put in boards, and each model in what a board costs', async ({ page }) => {
+    const email = uniqueEmail();
+    await signUp(page, email);
+    await page.goto('/billing');
+
+    await expect(page.getByTestId('balance-boards')).toContainText('Not enough for a full board. A typical one uses about 42.');
+    await expect(page.getByTestId('price-gemini-2.5-flash-image')).toContainText('about 42 a board');
+    await expect(page.getByTestId('price-gemini-3-pro-image')).toContainText('about 122 a board');
+
+    await setBalance(email, 100);
+    await page.reload();
+    await expect(page.getByTestId('balance-boards')).toContainText('Enough for about 2 boards on Nano Banana.');
+  });
+
+  test('back from checkout, the page waits for the credits and redraws', async ({ page }) => {
+    const email = uniqueEmail();
+    await signUp(page, email);
+    const user = await db().user.findUnique({ where: { email }, select: { id: true } });
+    await page.addInitScript(() => {
+      if (!window.sessionStorage.getItem('seeded')) {
+        window.sessionStorage.setItem('loomer:balance-before-purchase', '30');
+        window.sessionStorage.setItem('seeded', '1');
+      }
+    });
+
+    await page.goto('/billing?purchase=success');
+    const notice = page.getByTestId('purchase-notice');
+    await expect(notice).toContainText('Payment received. Adding your credits.');
+
+    await db().creditLedger.create({
+      data: { user_id: user!.id, delta: 400, reason: 'purchase', payment_ref: `stripe:pi_e2e_${Date.now()}` },
+    });
+
+    await expect(notice).toContainText('Credits added.');
+    await expect(page.getByTestId('balance-boards')).toContainText('Enough for about 10 boards');
+  });
+
   test('checkout refuses to send a buyer back to another site', async ({ page }) => {
     await signUp(page, uniqueEmail());
     // With no Stripe key the route stops before building a URL, which is the

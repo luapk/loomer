@@ -1,22 +1,29 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import { Loader2, AlertTriangle, Check } from 'lucide-react';
-
-type Pack = { id: string; label: string; credits: number; note: string; highlight?: boolean };
+import { useRouter } from 'next/navigation';
+import { Loader2, Check } from 'lucide-react';
+import { PACKS } from '@/src/lib/packs';
+import { TopUpPacks, waitForCredits, balanceBeforePurchase } from '../TopUp';
 
 /**
  * Credit purchase and auto-reload.
  *
- * Buying redirects to Stripe's hosted Checkout — no card details ever reach
- * this app. Credits are granted by the webhook when Stripe confirms payment,
- * not on return, so closing the tab mid-payment still credits the account.
+ * Buying redirects to Stripe's hosted Checkout, so no card details ever reach
+ * this app. Credits are granted when Stripe confirms payment, not on return,
+ * so closing the tab mid-payment still credits the account.
  */
-export function BuyCredits({ packs, configured }: { packs: Pack[]; configured: boolean }) {
-  const [busy, setBusy] = useState<string | null>(null);
+export function BuyCredits({ configured, balance, perImage }: {
+  configured: boolean;
+  /** The balance the page was drawn with, to tell when a purchase has landed. */
+  balance: number;
+  /** Credits a picture costs on the cheapest model, for "about N boards". */
+  perImage: number;
+}) {
+  const packs = PACKS;
+  const router = useRouter();
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
-  const [saveCard, setSaveCard] = useState(true);
 
   const [autoPack, setAutoPack] = useState<string | null>(null);
   const [threshold, setThreshold] = useState(25);
@@ -24,11 +31,28 @@ export function BuyCredits({ packs, configured }: { packs: Pack[]; configured: b
   const [savingAuto, setSavingAuto] = useState(false);
 
   useEffect(() => {
-    // Stripe sends the user back here; the credit itself arrives by webhook,
-    // which can land a moment later.
+    // Stripe sends the buyer back here before its webhook has credited them,
+    // so the balance is asked for again until it rises, then the page redrawn.
     const params = new URLSearchParams(window.location.search);
     if (params.get('purchase') === 'success') {
-      setNotice('Payment received. Your credits land in a few seconds.');
+      const before = balanceBeforePurchase();
+      const ask = async () => {
+        const res = await fetch('/api/credits', { cache: 'no-store' }).catch(() => null);
+        const data = res?.ok ? await res.json() as { balance?: number } : null;
+        return typeof data?.balance === 'number' ? data.balance : null;
+      };
+      if (before === null || balance > before) {
+        // Already here, or nothing to compare against: say so and move on.
+        setNotice(before === null ? 'Payment received. Your credits land in a few seconds.' : 'Credits added. You’re good to go.');
+      } else {
+        setNotice('Payment received. Adding your credits.');
+        void waitForCredits(ask, before).then((landed) => {
+          setNotice(landed
+            ? 'Credits added. You’re good to go.'
+            : 'Payment received. Your credits are taking longer than usual. Refresh in a minute.');
+          if (landed) router.refresh();
+        });
+      }
     } else if (params.get('purchase') === 'cancelled') {
       setNotice('Checkout cancelled. Nothing was charged.');
     }
@@ -45,29 +69,8 @@ export function BuyCredits({ packs, configured }: { packs: Pack[]; configured: b
         setAutoFailed(Boolean(data.failedAt));
       })
       .catch(() => { /* settings just stay at defaults */ });
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- once, on arrival
   }, []);
-
-  async function buy(packId: string) {
-    setBusy(packId);
-    setError(null);
-    try {
-      const res = await fetch('/api/billing/checkout', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ pack: packId, saveCard }),
-      });
-      const data = await res.json().catch(() => ({})) as { url?: string; error?: string };
-      if (!res.ok || !data.url) {
-        setError(data.error ?? 'Couldn’t open checkout. Try again.');
-        setBusy(null);
-        return;
-      }
-      window.location.href = data.url;
-    } catch {
-      setError('Lost the connection. Try again.');
-      setBusy(null);
-    }
-  }
 
   async function saveAutoReload(pack: string | null, newThreshold = threshold) {
     setSavingAuto(true);
@@ -94,58 +97,18 @@ export function BuyCredits({ packs, configured }: { packs: Pack[]; configured: b
   return (
     <div className="space-y-3">
       {notice && (
-        <div className="rounded-xl border border-stone-200 bg-stone-50 px-4 py-3 flex items-start gap-2">
-          <Check className="h-4 w-4 text-green-600 flex-shrink-0 mt-0.5" />
+        <div className="rounded-2xl bg-emerald-50 px-4 py-3 flex items-start gap-2 animate-rise" data-testid="purchase-notice" role="status">
+          <Check className="h-4 w-4 text-emerald-700 flex-shrink-0 mt-0.5" strokeWidth={3} />
           <p className="text-sm font-semibold text-stone-800">{notice}</p>
         </div>
       )}
 
-      {!configured && (
-        <div className="rounded-2xl bg-amber-100/80 px-4 py-3 flex items-start gap-2">
-          <AlertTriangle className="h-4 w-4 text-amber-600 flex-shrink-0 mt-0.5" />
-          <p className="text-sm text-amber-900">
-            Card payments aren&rsquo;t switched on yet. Ask Paul for credits in the meantime.
-          </p>
-        </div>
-      )}
+      <TopUpPacks canBuy={configured} returnTo="/billing" balance={balance} perImage={perImage} />
 
-      <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-        {packs.map((pack) => (
-          <button
-            key={pack.id}
-            type="button"
-            onClick={() => { void buy(pack.id); }}
-            disabled={!configured || busy !== null}
-            className={`rounded-xl border p-4 text-left transition-all disabled:opacity-50 disabled:cursor-not-allowed hover:border-stone-400 ${
-              pack.highlight ? 'border-stone-900' : 'border-stone-200'
-            }`}
-          >
-            <p className="text-xl font-semibold text-stone-900 flex items-center gap-2">
-              {pack.label}
-              {busy === pack.id && <Loader2 className="h-4 w-4 animate-spin" />}
-            </p>
-            <p className="text-sm text-stone-600 mt-0.5 tabular-nums">{pack.credits} credits</p>
-            <p className="text-xs font-medium text-stone-500 mt-1">{pack.note}</p>
-          </button>
-        ))}
-      </div>
-
-      {configured && (
-        <label className="flex items-center gap-2 text-xs text-stone-500">
-          <input
-            type="checkbox"
-            checked={saveCard}
-            onChange={(e) => setSaveCard(e.target.checked)}
-            className="rounded border-stone-300"
-          />
-          Save my card so I can turn on automatic top-ups
-        </label>
-      )}
-
-      {error && <p className="text-xs text-red-600">{error}</p>}
+      {error && <p className="text-xs font-medium text-red-600" role="alert">{error}</p>}
 
       {/* Auto top-up */}
-      <div className="rounded-xl border border-stone-200 p-4 space-y-2">
+      <div className="glass rounded-3xl p-5 space-y-2">
         <div className="flex items-center justify-between gap-3">
           <div>
             <p className="text-sm font-bold text-stone-950">Automatic top-up</p>
@@ -169,7 +132,7 @@ export function BuyCredits({ packs, configured }: { packs: Pack[]; configured: b
             value={autoPack ?? ''}
             onChange={(e) => { void saveAutoReload(e.target.value || null); }}
             disabled={!configured || savingAuto}
-            className="rounded-lg border border-stone-200 bg-white px-3 py-2 text-sm disabled:opacity-50"
+            className="rounded-full border border-stone-200 bg-white px-4 py-2 text-sm font-semibold disabled:opacity-50"
           >
             <option value="">Off</option>
             {packs.map((pack) => (
@@ -188,7 +151,7 @@ export function BuyCredits({ packs, configured }: { packs: Pack[]; configured: b
                 value={threshold}
                 onChange={(e) => setThreshold(Number(e.target.value))}
                 onBlur={() => { void saveAutoReload(autoPack, threshold); }}
-                className="w-20 rounded-lg border border-stone-200 px-2 py-1 text-xs tabular-nums"
+                className="w-20 rounded-full border border-stone-200 px-3 py-1 text-xs font-semibold tabular-nums"
               />
               credits
             </label>
@@ -197,7 +160,7 @@ export function BuyCredits({ packs, configured }: { packs: Pack[]; configured: b
 
         <p className="text-xs font-medium text-stone-500">
           Needs a saved card. Tick the box above when you buy, and top-ups happen
-          quietly without stopping a render.
+          quietly without stopping a render. One charge at a time, never more.
         </p>
       </div>
     </div>
