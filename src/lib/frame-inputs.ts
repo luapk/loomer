@@ -17,6 +17,7 @@ import { isVoiceOnlyCharacter } from './character-identity';
 import { buildStoryStateLine } from './shot-state';
 import { buildScaleBlock } from './scale-ledger';
 import { propsInFrame } from './props-in-frame';
+import { seenIndirectly } from './seen-indirectly';
 import { referencesFor } from './image-models';
 import { isTightFraming } from './shot-size';
 import { styleTextForShot } from './style-lock-prompt';
@@ -30,7 +31,7 @@ export type FrameInputs = {
    * Which rules chose the references and wrote the story state. Absent on
    * frames rendered when every prop rode along on every frame.
    */
-  rule?: 2;
+  rule?: 2 | 3;
   /** Hash of everything textual that describes this frame. */
   prompt: string;
   /** Reference image actually attached, per entity. */
@@ -131,7 +132,12 @@ export function attachedReferences({
   prompt?: string;
   geography?: string | null;
 }): { id: string; url: string }[] {
-  const { characters, location, props } = shotConditioning(parsed, shot, excluded, prompt);
+  const conditioning = shotConditioning(parsed, shot, excluded, prompt);
+  const { characters, location } = conditioning;
+  // A prop the frame shows only as a faint reflection or shadow is described
+  // in words alone. Its picture would be drawn as the thing itself.
+  const indirect = seenIndirectly(parsed, conditioning.props, prompt ?? shot.key_frame_prompt);
+  const props = conditioning.props.filter((id) => !indirect[id]?.faint);
   const place = location ? [location] : [];
   const settingLast = Boolean(geography) || isTightFraming(shot.grammar.scale);
   const ranked = settingLast ? [...characters, ...props, ...place] : [...characters, ...place, ...props];
@@ -196,7 +202,7 @@ export function computeFrameInputs({
 
   return {
     v: 1,
-    rule: 2,
+    rule: 3,
     prompt: hashText(
       [
         promptOverride ?? shot.key_frame_prompt,

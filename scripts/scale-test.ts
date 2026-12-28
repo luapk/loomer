@@ -21,7 +21,7 @@ const rioClose = shotOf(14, 'CU', 'Close on Rio, rain on her fringe, eyes tracki
 check('sizes still land on the ladder', ladderIndex('WS (establishing)') === 1 && ladderIndex('Medium close-up') === 4 && ladderIndex('OTS') === -1);
 check('MCU and tighter are tight', isTightFraming('MCU') && isTightFraming('ECU') && isTightFraming('Insert') && !isTightFraming('MS') && !isTightFraming('WS'));
 check('an extreme close-up says the whole does not fit', /does not fit in frame/.test(framingOf('ECU')!.fills));
-check('a wide says how much of the frame a person takes', /half the frame height/.test(framingOf('WS')!.fills));
+check('a wide gives no figure for a person to be drawn to', /larger part of the picture/.test(framingOf('WS')!.fills) && !/half/.test(framingOf('WS')!.fills));
 check('an unknown size has no framing sentence', framingOf('OTS') === null && framingOf(undefined) === null);
 const grammarLine = buildGrammarLine(orbClose.grammar);
 check('the grammar leads with the framing in words', grammarLine.startsWith('FRAMING (authoritative): Extreme close-up.'), grammarLine.slice(0, 80));

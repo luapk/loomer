@@ -91,7 +91,7 @@ check('an entity with no still takes no slot',
 
 const base = computeFrameInputs(ctx());
 check('refs recorded for what is in frame', Object.keys(base.refs).sort().join() === 'CHAR-VINNIE,LOC-BASEMENT,PROP-ROPE');
-check('the record says which rules made it', base.rule === 2);
+check('the record says which rules made it', base.rule === 3);
 check('aspect recorded as the model canvas', base.aspect === '21:9');
 check('same board yields no reasons', staleReasons(base, computeFrameInputs(ctx())).length === 0);
 check('frames without a record are not judged', staleReasons(null, base).length === 0);

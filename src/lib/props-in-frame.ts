@@ -45,6 +45,9 @@ const idWords = (prop: Prop) => tokens(prop.id.replace(/^PROP-/, '').replace(/-/
 /** The name before any " — appearance" tail the reference sync may have added. */
 const nameWords = (prop: Prop) => tokens(prop.name.split(/\s[—–]\s/)[0] ?? prop.name);
 
+/** Every distinctive word of a prop's ID and name. */
+export const propWords = (prop: Prop): string[] => [...new Set([...idWords(prop), ...nameWords(prop)])];
+
 /**
  * How the text treats `word`: named as something on screen, named only as
  * being out of view ("the match held below frame", or in a tight frame "a

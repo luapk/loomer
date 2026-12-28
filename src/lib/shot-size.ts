@@ -47,7 +47,7 @@ const FRAMING: Record<LadderScale, { name: string; fills: string }> = {
   },
   WS: {
     name: 'Wide shot',
-    fills: 'People are seen whole, head to toe, with the surroundings clearly around and above them. A standing person takes up no more than about half the frame height unless the description says otherwise.',
+    fills: 'People are seen whole, head to toe, and the setting around and above them is the larger part of the picture. How small a person is depends on what else the frame has to hold: beside something far bigger than they are, they are small.',
   },
   MWS: {
     name: 'Medium wide shot',
