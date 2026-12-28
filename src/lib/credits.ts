@@ -9,7 +9,7 @@
  * moves credits. Purchases call `grant` once money has settled.
  */
 
-import type { PrismaClient } from '@prisma/client';
+import { Prisma, type PrismaClient } from '@prisma/client';
 import { KNOWN_IMAGE_MODELS, creditsFor } from './image-models';
 import type { Session } from './auth.js';
 
@@ -118,6 +118,64 @@ export class InsufficientCreditsError extends Error {
 }
 
 /**
+ * Postgres refusing one of two transactions that read and wrote the same
+ * balance. Through the pg driver adapter it arrives as a DriverAdapterError
+ * whose message is `TransactionWriteConflict` and whose cause carries the
+ * database's own code, 40001; without the adapter Prisma reports P2034.
+ */
+function isWriteConflict(err: unknown): boolean {
+  if (typeof err !== 'object' || err === null) return false;
+  const read = (from: object, key: string) => (key in from ? String((from as Record<string, unknown>)[key]) : '');
+  const cause = 'cause' in err && typeof err.cause === 'object' && err.cause !== null ? err.cause : {};
+  const codes = [read(err, 'code'), read(cause, 'originalCode'), read(cause, 'kind')];
+  if (codes.some((code) => code === 'P2034' || code === '40001' || code === '40P01' || code === 'TransactionWriteConflict')) return true;
+  return /could not serialize|write ?conflict|deadlock/i.test(`${read(err, 'message')} ${read(cause, 'originalMessage')}`);
+}
+
+/**
+ * Reads the balance and writes the debit as one step.
+ *
+ * Read-then-write as two statements let two renders started together both see
+ * the same balance and both spend it, leaving the account overdrawn by work
+ * that had already been sent to the image model. A serializable transaction
+ * makes the database refuse one of them, and that one is tried again against
+ * the balance the other left behind.
+ */
+async function spend(
+  db: PrismaClient,
+  userId: string,
+  amount: number,
+  opts: { storyboardId?: string; note?: string },
+): Promise<{ ok: true } | { ok: false; balance: number }> {
+  for (let attempt = 0; ; attempt++) {
+    try {
+      return await db.$transaction(async (tx) => {
+        const sum = await tx.creditLedger.aggregate({ where: { user_id: userId }, _sum: { delta: true } });
+        const balance = sum._sum.delta ?? 0;
+        if (balance < amount) return { ok: false as const, balance };
+        await tx.creditLedger.create({
+          data: {
+            user_id: userId,
+            delta: -amount,
+            reason: 'debit',
+            ...(opts.storyboardId ? { storyboard_id: opts.storyboardId } : {}),
+            ...(opts.note ? { note: opts.note } : {}),
+          },
+        });
+        return { ok: true as const };
+      }, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable });
+    } catch (err) {
+      if (attempt < 9 && isWriteConflict(err)) {
+        // A short, uneven wait so the same two requests don't collide again.
+        await new Promise((resolve) => setTimeout(resolve, 15 * (attempt + 1) + Math.random() * 25));
+        continue;
+      }
+      throw err;
+    }
+  }
+}
+
+/**
  * Spend credits up front, before the API call that costs money.
  *
  * Throws InsufficientCreditsError when the balance won't cover it. Admins are
@@ -135,19 +193,8 @@ export async function debit(
   // the first thing they generate isn't a paywall.
   await ensureStarterCredits(db, session.uid);
 
-  const balance = await getBalance(db, session.uid);
-  if (balance < amount) {
-    throw new InsufficientCreditsError(amount, balance);
-  }
-  await db.creditLedger.create({
-    data: {
-      user_id: session.uid,
-      delta: -amount,
-      reason: 'debit',
-      ...(opts.storyboardId ? { storyboard_id: opts.storyboardId } : {}),
-      ...(opts.note ? { note: opts.note } : {}),
-    },
-  });
+  const spent = await spend(db, session.uid, amount, opts);
+  if (!spent.ok) throw new InsufficientCreditsError(amount, spent.balance);
 
   // Top up in the background if this debit crossed the user's threshold.
   // Deliberately not awaited and never allowed to throw: a card problem must

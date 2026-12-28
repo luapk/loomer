@@ -1,5 +1,6 @@
 import { test, expect } from '@playwright/test';
 import { signUp, logOut, uniqueEmail, balanceOf, db } from './helpers';
+import { debit, InsufficientCreditsError } from '../../src/lib/credits';
 
 /**
  * Purchase-path guards.
@@ -107,5 +108,44 @@ test.describe('billing', () => {
     await signUp(page, second);
     const res = await page.request.get('/api/billing/auto-reload');
     expect((await res.json()).pack).toBeNull();
+  });
+});
+
+/**
+ * The money paths, run against the real database with a stand-in for Stripe.
+ *
+ * These call the same functions the routes do. What they guard is not whether
+ * Stripe works but what this app does with one payment arriving twice, or
+ * several requests arriving at once.
+ */
+test.describe('billing, with payments stood in for', () => {
+  async function member(page: import('@playwright/test').Page) {
+    const email = uniqueEmail();
+    await signUp(page, email);
+    const user = await db().user.findUnique({ where: { email }, select: { id: true } });
+    return { email, uid: user!.id, session: { uid: user!.id, role: 'MEMBER' as const } };
+  }
+
+  /** Puts the balance at exactly `target` with one ledger row. */
+  async function setBalance(email: string, uid: string, target: number) {
+    const current = await balanceOf(email);
+    if (current !== target) {
+      await db().creditLedger.create({ data: { user_id: uid, delta: target - current, reason: 'grant', note: 'test' } });
+    }
+  }
+
+  test('renders started together cannot overdraw the balance', async ({ page }) => {
+    const { email, uid, session } = await member(page);
+    await setBalance(email, uid, 5);
+
+    const results = await Promise.allSettled(
+      Array.from({ length: 8 }, () => debit(db(), session, 5)),
+    );
+
+    expect(results.filter((r) => r.status === 'fulfilled')).toHaveLength(1);
+    for (const result of results) {
+      if (result.status === 'rejected') expect(result.reason).toBeInstanceOf(InsufficientCreditsError);
+    }
+    expect(await balanceOf(email)).toBe(0);
   });
 });
