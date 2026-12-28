@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server';
 import { requireSession } from '@/src/lib/auth';
 import { getDb } from '@/src/lib/db';
 import { ensureStarterCredits, getBalance, isExempt } from '@/src/lib/credits';
+import { isConfigured as stripeConfigured } from '@/src/lib/stripe';
 
 export const dynamic = 'force-dynamic';
 
@@ -26,5 +27,6 @@ export async function GET() {
     }),
   ]);
 
-  return NextResponse.json({ balance, exempt: isExempt(auth), entries });
+  // `canBuy` lets a screen offer card payment only where it would work.
+  return NextResponse.json({ balance, exempt: isExempt(auth), canBuy: stripeConfigured(), entries });
 }

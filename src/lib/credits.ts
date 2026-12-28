@@ -25,8 +25,7 @@ export const IMAGE_CREDIT_COST: Record<string, number> = Object.fromEntries(
   KNOWN_IMAGE_MODELS.map((model) => [model.id, model.credits]),
 );
 
-/** Credits charged for a script parse (~$0.10 of Claude). */
-export const PARSE_CREDIT_COST = 2;
+export { PARSE_CREDIT_COST } from './board-cost';
 
 /** Credits per voice-over line rendered (ElevenLabs bills per character). */
 export const VO_CREDIT_COST = 1;

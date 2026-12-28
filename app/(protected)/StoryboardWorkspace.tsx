@@ -40,7 +40,9 @@ const Animatic = dynamic(() => import('./Animatic').then((m) => m.Animatic), {
 });
 
 import type { ImageModel, ImageModelsResponse } from '@/app/api/google-models/route';
-import { DEFAULT_IMAGE_MODEL, knownImageModel, looksLikeImageModel, pickerModels, settleModel } from '@/src/lib/image-models';
+import { DEFAULT_IMAGE_MODEL, creditsFor, knownImageModel, looksLikeImageModel, pickerModels, settleModel } from '@/src/lib/image-models';
+import { nextRender, shortBy, stillsCost, STILLS_PER_ELEMENT } from '@/src/lib/board-cost';
+import { TopUpPacks, useCredits, waitForCredits, balanceBeforePurchase } from './TopUp';
 import { titleParts } from '@/src/lib/title-parts';
 import { ModelPicker } from './ModelPicker';
 import type { ReferenceStills } from '@/src/lib/reference-stills';
@@ -54,6 +56,9 @@ import { masterFor, usesSceneMaster } from '@/src/lib/scene-master';
 import { UPLOADED, describeStyleKey, refsOutOfStyle, styleKey, withMadeIn } from '@/src/lib/ref-style';
 
 type RenderStyle = 'PHOTOREAL' | 'WATERCOLOUR_SKETCH' | 'STYLE_REF';
+
+/** A model's name as the picker shows it, for a sentence. */
+const modelNameFor = (id: string): string => knownImageModel(id)?.label ?? 'this model';
 
 /**
  * Synthetic trailing shot used to play the end card in the animatic. The high
@@ -203,7 +208,10 @@ export function StoryboardWorkspace({ initialStoryboardId }: { initialStoryboard
 
   // Non-fatal notice shown above the tabs — out of credits, truncated board.
   // `action: 'billing'` adds the top-up link; plain notices omit it.
-  const [notice, setNotice] = useState<{ message: string; action?: 'billing' } | null>(null);
+  // `need` is how many credits the refused render was short by, so the packs
+  // can point at the one that covers it. `tone: 'good'` is for good news.
+  const [notice, setNotice] = useState<{ message: string; action?: 'billing'; need?: number; tone?: 'good' } | null>(null);
+  const credits = useCredits();
   const [draggingIdx, setDraggingIdx] = useState<number | null>(null); // 0-based
   const [dragOverZone, setDragOverZone] = useState<number | null>(null); // zone index
 
@@ -282,6 +290,39 @@ export function StoryboardWorkspace({ initialStoryboardId }: { initialStoryboard
     }
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+
+  // Back from checkout. Stripe returns the buyer before its webhook has
+  // credited them, so the balance is asked for again until it rises.
+  useEffect(() => {
+    const outcome = searchParams.get('purchase');
+    if (!outcome) return;
+    window.history.replaceState(null, '', window.location.pathname);
+    if (outcome === 'cancelled') {
+      setNotice({ message: 'Checkout cancelled. Nothing was charged.' });
+      return;
+    }
+    if (outcome !== 'success') return;
+    const before = balanceBeforePurchase();
+    if (before === null) {
+      setNotice({ message: 'Payment received. Your credits land in a few seconds.', tone: 'good' });
+      void credits.refresh();
+      return;
+    }
+    setNotice({ message: 'Payment received. Adding your credits.', tone: 'good' });
+    void waitForCredits(credits.refresh, before).then((landed) => {
+      setNotice(landed
+        ? { message: 'Credits added. Carry on where you left off.', tone: 'good' }
+        : { message: 'Payment received. Your credits are taking longer than usual. They will show here when they land.', tone: 'good' });
+    });
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- once, on arrival
+  }, []);
+
+  // A render charges up front and refunds what fails, so the balance is read
+  // again whenever a run starts or ends.
+  useEffect(() => {
+    void credits.refresh();
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- refresh is stable
+  }, [state.phase]);
 
   // Hydrate from an existing storyboard record — either from the
   // /storyboard/[id] route param or a legacy ?sb={id} link.
@@ -631,8 +672,15 @@ export function StoryboardWorkspace({ initialStoryboardId }: { initialStoryboard
    */
   async function handledInsufficientCredits(res: Response): Promise<boolean> {
     if (res.status !== 402) return false;
-    const data = await res.json().catch(() => ({})) as { error?: string };
-    setNotice({ message: data.error ?? 'You’re out of credits for this one.', action: 'billing' });
+    const data = await res.json().catch(() => ({})) as { error?: string; required?: number; balance?: number };
+    const need = typeof data.required === 'number' && typeof data.balance === 'number'
+      ? shortBy(data.required, data.balance) : undefined;
+    setNotice({
+      message: data.error ?? 'You’re out of credits for this one.',
+      action: 'billing',
+      ...(need !== undefined ? { need } : {}),
+    });
+    void credits.refresh();
     return true;
   }
 
@@ -1617,6 +1665,53 @@ export function StoryboardWorkspace({ initialStoryboardId }: { initialStoryboard
       : null;
   const framesDone = allShotNumbers.filter((n) => shotKeyFrames[String(n)]?.status === 'done').length;
   const boardComplete = allShotNumbers.length > 0 && framesDone === allShotNumbers.length;
+
+  // What the main button would start, and what it costs on the chosen model.
+  const perImage = creditsFor(imageModel);
+  const elementCount = (parsedForStale?.characters?.length ?? 0)
+    + (parsedForStale?.locations?.length ?? 0)
+    + (parsedForStale?.props?.length ?? 0);
+  const upNext = state.phase === 'parsed' || state.phase === 'refs_done' || state.phase === 'shots_done'
+    ? nextRender({
+        stillsMade: state.phase !== 'parsed',
+        anyApproved: hasAnyApproved,
+        elements: elementCount,
+        frames: allShotNumbers.length,
+        framesDone,
+        perImage,
+      })
+    : null;
+  const upNextShort = upNext && credits.balance !== null ? shortBy(upNext.cost, credits.balance) : 0;
+  const renderCost = upNext && !credits.exempt ? (
+    <p
+      className={`num text-xs font-medium ${upNextShort > 0 ? 'text-amber-800' : 'text-stone-500'}`}
+      data-testid="render-cost"
+      data-short={upNextShort > 0}
+    >
+      {upNext.what === 'stills'
+        ? `${upNext.count} stills`
+        : `${upNext.again ? 'All ' : ''}${upNext.count} ${upNext.count === 1 ? 'frame' : 'frames'}`}
+      {' '}on {modelNameFor(imageModel)}: <span className="font-bold text-stone-950">{upNext.cost} {upNext.cost === 1 ? 'credit' : 'credits'}</span>.
+      {credits.balance !== null && <> You have {credits.balance}.</>}
+      {upNextShort > 0 && (
+        <>
+          {' '}
+          <button
+            type="button"
+            className="font-bold text-amber-950 underline underline-offset-2"
+            data-testid="render-cost-top-up"
+            onClick={() => setNotice({
+              message: `This needs ${upNext.cost} credits and you have ${credits.balance ?? 0}.`,
+              action: 'billing',
+              need: upNextShort,
+            })}
+          >
+            Top up {upNextShort} more
+          </button>
+        </>
+      )}
+    </p>
+  ) : null;
   const entityDisplayName = (entityId: string): string => {
     const all = [
       ...(parsedForStale?.characters ?? []),
@@ -1844,14 +1939,30 @@ export function StoryboardWorkspace({ initialStoryboardId }: { initialStoryboard
 
       {/* ── Non-fatal notice ── */}
       {notice && (
-        <div className="rounded-2xl bg-amber-100/80 px-4 py-3 flex items-start gap-3 animate-rise">
-          <AlertTriangle className="h-4 w-4 text-amber-700 flex-shrink-0 mt-0.5" />
+        <div
+          className={`rounded-2xl px-4 py-3 flex items-start gap-3 animate-rise ${notice.tone === 'good' ? 'bg-emerald-50' : 'bg-amber-100/80'}`}
+          data-testid="workspace-notice"
+          role="status"
+        >
+          {notice.tone === 'good'
+            ? <Check className="h-4 w-4 text-emerald-700 flex-shrink-0 mt-0.5" strokeWidth={3} />
+            : <AlertTriangle className="h-4 w-4 text-amber-700 flex-shrink-0 mt-0.5" />}
           <div className="flex-1 min-w-0">
-            <p className="text-sm font-medium text-amber-950">{notice.message}</p>
+            <p className={`text-sm font-medium ${notice.tone === 'good' ? 'text-emerald-950' : 'text-amber-950'}`}>{notice.message}</p>
             {notice.action === 'billing' && (
-              <a href="/billing" className="text-[13px] font-bold text-amber-950 underline underline-offset-2 mt-1 inline-block">
-                Top up credits
-              </a>
+              <div className="mt-3 space-y-2">
+                <TopUpPacks
+                  canBuy={credits.canBuy}
+                  returnTo={'id' in state && state.id ? `/storyboard/${state.id}` : '/billing'}
+                  balance={credits.balance}
+                  need={notice.need ?? 0}
+                  perImage={creditsFor(imageModel)}
+                  compact
+                />
+                <a href="/billing" className="text-[13px] font-bold text-amber-950 underline underline-offset-2 inline-block">
+                  See billing and automatic top-up
+                </a>
+              </div>
             )}
           </div>
           <button
@@ -1912,6 +2023,7 @@ export function StoryboardWorkspace({ initialStoryboardId }: { initialStoryboard
               {lookName}
               {modelName && <span className="font-semibold text-stone-500"> · {modelName}</span>}
             </p>
+            {!boardComplete && renderCost}
           </div>
           <div className="flex flex-wrap items-center gap-2">
             {bellButton}
@@ -2082,6 +2194,9 @@ export function StoryboardWorkspace({ initialStoryboardId }: { initialStoryboard
                   disabled={modelsLoading || shotsGenerating}
                   variant="secondary"
                   size="sm"
+                  title={elementCount > 0 && !credits.exempt
+                    ? `${elementCount * STILLS_PER_ELEMENT} stills, ${STILLS_PER_ELEMENT} for each element. Uses ${stillsCost(elementCount, perImage)} credits.`
+                    : undefined}
                 >
                   <ImageIcon className="h-3.5 w-3.5" />
                   {state.phase === 'refs_done' || state.phase === 'generating_shots' || state.phase === 'shots_done'
@@ -2134,6 +2249,8 @@ export function StoryboardWorkspace({ initialStoryboardId }: { initialStoryboard
 
             </div>
           </div>
+
+          {renderCost && <div className="flex justify-end -mt-2">{renderCost}</div>}
 
           {/* Sync prompts from references — shown when at least one ref is approved */}
           {hasAnyApproved && (

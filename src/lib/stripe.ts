@@ -17,18 +17,8 @@
 
 import Stripe from 'stripe';
 
-/** Credit packs. `id` is stored on the user for auto-reload, so don't rename. */
-export const PACKS = [
-  { id: 'small', credits: 150, pence: 1000, label: '£10', note: 'about three boards' },
-  { id: 'medium', credits: 400, pence: 2500, label: '£25', note: '7% bonus credits' },
-  { id: 'large', credits: 850, pence: 5000, label: '£50', note: '13% bonus credits' },
-] as const;
-
-export type PackId = (typeof PACKS)[number]['id'];
-
-export function packById(id: string) {
-  return PACKS.find((p) => p.id === id) ?? null;
-}
+// The packs themselves live in packs.ts, which the browser can read too.
+export { PACKS, packById, type PackId } from './packs';
 
 export function isConfigured(): boolean {
   return Boolean(process.env.STRIPE_SECRET_KEY);

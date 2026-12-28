@@ -246,3 +246,19 @@ the old code or follows directly from what Stripe sends.
 
 Still true: it never fails the render that triggered it, and a declined card
 is left alone for six hours.
+
+### Built the same day: the cost is shown before the spend
+
+Step 4 of "What ships if approved" was only part done: the 402 led to a link
+to the billing page. Now:
+
+- The board prices its next render beside the button, on the chosen model,
+  against the balance (`src/lib/board-cost.ts`).
+- A render that is refused, or would be, opens the packs in place with the
+  one that covers the shortfall picked out. Checkout returns to that board
+  (`returnTo`, checked by `src/lib/return-path.ts`), and the board waits for
+  the webhook before saying the credits are in.
+- Packs live in `src/lib/packs.ts`, free of the Stripe SDK, so the browser
+  can read them. `stripe.ts` re-exports them.
+
+Prices and pack sizes were not changed.
