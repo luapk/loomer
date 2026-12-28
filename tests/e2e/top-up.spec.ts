@@ -81,6 +81,25 @@ test.describe('cost before a render', () => {
     await expect(page.getByTestId('render-cost')).toContainText('2 frames on Nano Banana: 2 credits.');
   });
 
+  test('the price follows the model, and the picker says what a board costs on each', async ({ page }) => {
+    const email = uniqueEmail();
+    await signUp(page, email);
+    const id = await seedBoard(email);
+    await page.goto(`/storyboard/${id}`);
+    await page.getByRole('tab', { name: /Elements/ }).click();
+
+    await page.getByTestId('image-model').click();
+    const pro = page.getByTestId('image-model-option-gemini-3-pro-image');
+    await pro.hover();
+    await expect(pro).toContainText('Top quality');
+    const footer = page.getByTestId('image-model-footer');
+    await expect(footer).toContainText('about 122 for a 24-frame board');
+    await expect(footer).toContainText('Holds 6 references a frame, 2 more than Nano Banana');
+    await pro.click();
+
+    await expect(page.getByTestId('render-cost')).toContainText('3 frames on Nano Banana Pro: 9 credits.');
+  });
+
   test('short of credits, the board offers the pack that covers it', async ({ page }) => {
     const email = uniqueEmail();
     await signUp(page, email);

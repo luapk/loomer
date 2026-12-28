@@ -21,6 +21,8 @@ export interface KnownImageModel {
   references: number;
   /** For a preview ID: the released model that took its place. */
   replacedBy?: string;
+  /** A short mark beside the name in the picker. */
+  badge?: string;
 }
 
 /** In the order they are shown: cheapest first. */
@@ -28,7 +30,7 @@ export const KNOWN_IMAGE_MODELS: KnownImageModel[] = [
   {
     id: 'gemini-2.5-flash-image',
     label: 'Nano Banana',
-    description: 'Fastest, best value',
+    description: 'Quick drafts at the lowest price',
     credits: 1,
     references: 4,
   },
@@ -59,6 +61,7 @@ export const KNOWN_IMAGE_MODELS: KnownImageModel[] = [
     id: 'gemini-3-pro-image',
     label: 'Nano Banana Pro',
     description: 'Highest fidelity, holds faces well',
+    badge: 'Top quality',
     credits: 3,
     references: 6,
   },
@@ -66,6 +69,7 @@ export const KNOWN_IMAGE_MODELS: KnownImageModel[] = [
     id: 'gemini-3-pro-image-preview',
     label: 'Nano Banana Pro (preview)',
     description: 'Highest fidelity, holds faces well',
+    badge: 'Top quality',
     credits: 3,
     references: 6,
     replacedBy: 'gemini-3-pro-image',
@@ -114,6 +118,10 @@ export interface OfferedModel {
   credits: number;
   /** Listed by Google, with no entry here yet. */
   isNew: boolean;
+  /** Reference pictures a frame can carry: how much of the cast it can hold. */
+  references: number;
+  /** A short mark beside the name, where a model has earned one. */
+  badge?: string;
 }
 
 const offer = (model: KnownImageModel): OfferedModel => ({
@@ -122,6 +130,8 @@ const offer = (model: KnownImageModel): OfferedModel => ({
   description: model.description,
   credits: model.credits,
   isNew: false,
+  references: model.references,
+  ...(model.badge ? { badge: model.badge } : {}),
 });
 
 /**
@@ -149,6 +159,7 @@ export function offeredModels(listed: ListedModel[] | null, viewer: { admin: boo
       description: 'Not tried here yet',
       credits: UNKNOWN_MODEL_CREDITS,
       isNew: true,
+      references: referencesFor(model.id),
     }));
   return [...known, ...fresh];
 }
@@ -187,6 +198,7 @@ export function pickerModels(offered: OfferedModel[], current: string): OfferedM
       description: 'Not in Google\u2019s current list',
       credits: creditsFor(current),
       isNew: false,
+      references: referencesFor(current),
     },
   ];
 }

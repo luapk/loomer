@@ -3,6 +3,7 @@
 import { useEffect, useId, useRef, useState } from 'react';
 import { Check, ChevronDown } from 'lucide-react';
 import type { OfferedModel } from '@/src/lib/image-models';
+import { typicalBoardCost, TYPICAL_BOARD } from '@/src/lib/board-cost';
 
 /**
  * Chooses the image model. A laid-out list that opens in place, instead of the
@@ -131,7 +132,7 @@ export function ModelPicker({
               );
             })}
           </ul>
-          <p className="border-t border-stone-100 px-4 py-2 text-[11px] font-medium text-stone-500">Prices are per picture.</p>
+          <ModelFooter model={models[active] ?? current} base={models[0] ?? current} />
         </div>
       )}
     </div>
@@ -144,12 +145,33 @@ function ModelText({ model }: { model: OfferedModel }) {
     <span className="min-w-0 flex-1">
       <span className="flex items-center gap-2">
         <span className="truncate text-[14px] font-bold tracking-tight text-stone-950">{model.label}</span>
+        {model.badge && (
+          <span className="flex-shrink-0 rounded-full bg-stone-950 px-1.5 py-px text-[10px] font-bold uppercase tracking-wide text-white">{model.badge}</span>
+        )}
         {model.isNew && (
           <span className="flex-shrink-0 rounded-full bg-amber-200 px-1.5 py-px text-[10px] font-bold uppercase tracking-wide text-amber-950">New</span>
         )}
       </span>
       <span className="block truncate text-[12px] font-medium text-stone-500">{model.description}</span>
     </span>
+  );
+}
+
+/**
+ * What the model under the pointer means for a whole board: its price, and
+ * how many reference pictures a frame can carry. The second is the practical
+ * difference between tiers, since a frame with more of the cast in it than
+ * the model can carry has to leave someone's reference out.
+ */
+function ModelFooter({ model, base }: { model: OfferedModel; base: OfferedModel }) {
+  const board = typicalBoardCost(model.credits);
+  const more = model.references > base.references;
+  return (
+    <p className="num border-t border-stone-100 px-4 py-2.5 text-[11px] font-medium leading-relaxed text-stone-500" data-testid="image-model-footer">
+      {model.credits} {model.credits === 1 ? 'credit' : 'credits'} a picture,{' '}
+      <span className="font-bold text-stone-950">about {board} for a {TYPICAL_BOARD.frames}-frame board</span> with its stills.
+      {' '}Holds {model.references} references a frame{more ? `, ${model.references - base.references} more than ${base.label}, so more of your cast keeps its look.` : '.'}
+    </p>
   );
 }
 
