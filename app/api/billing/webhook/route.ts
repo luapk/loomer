@@ -3,6 +3,7 @@ import type Stripe from 'stripe';
 import { getDb } from '@/src/lib/db';
 import { grant } from '@/src/lib/credits';
 import { stripe, isConfigured } from '@/src/lib/stripe';
+import { purchaseFromEvent } from '@/src/lib/stripe-purchase';
 
 export const dynamic = 'force-dynamic';
 
@@ -13,8 +14,8 @@ export const dynamic = 'force-dynamic';
  * still be credited, and a forged return URL must credit nobody.
  *
  * Idempotency comes from the database, not from bookkeeping here. Every grant
- * carries the Stripe event id as `payment_ref`, which is unique — Stripe
- * retries deliveries, and a retry must not pay out twice.
+ * carries the payment's id as `payment_ref`, which is unique. Stripe retries
+ * deliveries and sends two events for one checkout; neither may pay out twice.
  *
  * This route is deliberately unauthenticated: the signature IS the auth.
  */
@@ -47,27 +48,11 @@ export async function POST(request: NextRequest) {
 
   const db = getDb();
 
-  // Both events can complete a purchase: hosted Checkout emits the first,
-  // off-session auto-reload charges emit the second.
-  if (event.type === 'checkout.session.completed' || event.type === 'payment_intent.succeeded') {
-    const object = event.data.object as Stripe.Checkout.Session | Stripe.PaymentIntent;
-
-    // A Checkout session that isn't paid yet (async payment methods) is not
-    // a purchase — the later payment_intent.succeeded is.
-    if ('payment_status' in object && object.payment_status !== 'paid') {
-      return NextResponse.json({ received: true, ignored: 'unpaid session' });
-    }
-
-    const metadata = object.metadata ?? {};
-    const userId = metadata['loomer_user_id'];
-    const credits = Number(metadata['credits']);
-    const packId = metadata['pack_id'] ?? 'unknown';
-
-    if (!userId || !Number.isInteger(credits) || credits <= 0) {
-      // Not one of ours, or missing metadata — acknowledge so Stripe stops
-      // retrying, but grant nothing.
-      return NextResponse.json({ received: true, ignored: 'no loomer metadata' });
-    }
+  // Both a hosted Checkout and an automatic top-up arrive here, and one
+  // payment can arrive as two events. See stripe-purchase.ts.
+  const purchase = purchaseFromEvent(event);
+  if (purchase.kind === 'purchase') {
+    const { userId, credits, packId, paymentRef } = purchase;
 
     const user = await db.user.findUnique({ where: { id: userId }, select: { id: true } });
     if (!user) {
@@ -75,9 +60,9 @@ export async function POST(request: NextRequest) {
     }
 
     await grant(db, userId, credits, 'purchase', {
-      // The event id, not the payment id: the unique constraint then makes a
-      // redelivery of this exact event a no-op.
-      paymentRef: `stripe:${event.id}`,
+      // The payment, not the event: every event about this payment carries the
+      // same key, and the unique constraint makes all but the first a no-op.
+      paymentRef,
       note: `${credits} credits (${packId})`,
     });
 
@@ -90,6 +75,6 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ received: true, credited: credits });
   }
 
-  // Everything else is acknowledged and ignored.
-  return NextResponse.json({ received: true });
+  // Everything else is acknowledged, so Stripe stops retrying, and ignored.
+  return NextResponse.json({ received: true, ignored: purchase.why });
 }

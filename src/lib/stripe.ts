@@ -6,9 +6,10 @@
  *  1. **Credits are granted by webhook, never by the browser redirect.** A user
  *     who closes the tab after paying must still get what they paid for, and a
  *     user who forges a redirect must get nothing.
- *  2. **Every grant carries the Stripe event's id as `payment_ref`**, which is
- *     unique in the database. Stripe retries webhooks; without that constraint
- *     a retry would credit twice.
+ *  2. **Every grant carries the payment's id as `payment_ref`**, which is
+ *     unique in the database. Stripe retries webhooks and reports one checkout
+ *     as two events; without that key either would credit twice. See
+ *     stripe-purchase.ts.
  *
  * Prices are GBP, defined here in pence. VAT is not currently collected — see
  * docs/decisions/REVISIT-billing.md.

@@ -1,6 +1,7 @@
 import { test, expect } from '@playwright/test';
 import { signUp, logOut, uniqueEmail, balanceOf, db } from './helpers';
-import { debit, InsufficientCreditsError } from '../../src/lib/credits';
+import { debit, grant, InsufficientCreditsError } from '../../src/lib/credits';
+import { purchaseFromEvent } from '../../src/lib/stripe-purchase';
 
 /**
  * Purchase-path guards.
@@ -133,6 +134,27 @@ test.describe('billing, with payments stood in for', () => {
       await db().creditLedger.create({ data: { user_id: uid, delta: target - current, reason: 'grant', note: 'test' } });
     }
   }
+
+  test('one checkout reported as two events credits once', async ({ page }) => {
+    const { email, uid } = await member(page);
+    const before = await balanceOf(email);
+    const intentId = `pi_test_${Date.now()}`;
+    const metadata = { loomer_user_id: uid, pack_id: 'medium', credits: '400' };
+
+    // What Stripe sends for one hosted Checkout: the session, then the payment.
+    const events = [
+      { id: `evt_a_${Date.now()}`, type: 'checkout.session.completed', data: { object: { payment_status: 'paid', payment_intent: intentId, metadata } } },
+      { id: `evt_b_${Date.now()}`, type: 'payment_intent.succeeded', data: { object: { id: intentId, metadata } } },
+    ];
+    for (const event of events) {
+      const purchase = purchaseFromEvent(event);
+      expect(purchase.kind).toBe('purchase');
+      if (purchase.kind !== 'purchase') continue;
+      await grant(db(), purchase.userId, purchase.credits, 'purchase', { paymentRef: purchase.paymentRef });
+    }
+
+    expect(await balanceOf(email)).toBe(before + 400);
+  });
 
   test('renders started together cannot overdraw the balance', async ({ page }) => {
     const { email, uid, session } = await member(page);
