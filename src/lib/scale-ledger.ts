@@ -244,6 +244,18 @@ export function buildProportions(rungs: Rung[], framing: 'wide' | 'tight' | 'bet
   );
 }
 
+// ── Size notes from the frame editor ────────────────────────────────────────
+
+export const SIZE_STEPS = ['smaller', 'bigger', 'much_bigger'] as const;
+export type SizeStep = (typeof SIZE_STEPS)[number];
+
+const SIZE_NOTE: Record<SizeStep, (name: string) => string> = {
+  smaller: (name) => `Draw ${name} clearly smaller in this frame: about half the size it would otherwise be.`,
+  bigger: (name) => `Draw ${name} clearly bigger in this frame: about one and a half times the size it would otherwise be.`,
+  much_bigger: (name) =>
+    `Draw ${name} far bigger in this frame: at least twice the size it would otherwise be, dominating what is around it.`,
+};
+
 /**
  * The places a frame shows: where the shot is set, and any landmark with its
  * own Bible entry that the description names.
@@ -368,5 +380,18 @@ export function buildScaleBlock(
       .map((p) => ({ name: displayName(p.name), view: indirect[p.id]! })),
   );
 
-  return [sizes, proportions, seenAtOneRemove].filter(Boolean).join('\n\n');
+  const everything = [...parsed.characters, ...parsed.locations, ...parsed.props];
+  // A note about something since taken out of the frame says nothing.
+  const shownIds = new Set(inFrame.map(({ entity }) => entity.id));
+  const notes = (shot.continuity.size_in_frame ?? [])
+    .map(({ entity_id, size }) => ({ entity: everything.find((e) => e.id === entity_id), size }))
+    .filter((note): note is { entity: (typeof everything)[number]; size: SizeStep } =>
+      note.entity !== undefined && shownIds.has(note.entity.id))
+    .map(({ entity, size }) => `- ${SIZE_NOTE[size](displayName(entity.name))}`);
+  const sizeNotes =
+    notes.length === 0
+      ? ''
+      : `SIZE NOTES FROM THE DIRECTOR (these win wherever they differ from the sizes above):\n${notes.join('\n')}`;
+
+  return [sizes, proportions, seenAtOneRemove, sizeNotes].filter(Boolean).join('\n\n');
 }

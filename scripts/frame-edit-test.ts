@@ -2,6 +2,7 @@
 import {
   ladderIndex, grammarAfterKeeping, promptAfterKeeping, variationIdsForPrompts, findVariation,
   castOf, applyCast, sameCast, cutNotes, toggleVariation, movesCamera, castPromptGaps,
+  sizesOf, sizeableIn, applySizes, sameSizes, SIZE_CHOICES,
 } from '../src/lib/frame-edit.js';
 import { SHOT_VARIATION_GROUPS } from '../src/lib/shot-variations.js';
 import { ShotContinuitySchema, type ParsedStoryboard } from '../src/schema/storyboard.js';
@@ -233,6 +234,37 @@ check('OTS and POV are off the ladder', ladderIndex('OTS') === -1 && ladderIndex
   check('a prop added but never named is flagged too', castPromptGaps('He smiles.', BIBLE, { ...both, props: [] }, both).notNamed.length > 0);
   check('matching ignores case and punctuation', castPromptGaps('HEADBAND MAN, grimacing.', BIBLE, both, solo).stillNamed.length === 1);
   check('a name inside another word is not a match', castPromptGaps('He brushes past.', BIBLE, both, { ...both, props: ['PROP-BAG'] }).stillNamed.length === 0);
+}
+
+// ── How big things are drawn ────────────────────────────────────────────────
+{
+  const world = {
+    ...BIBLE,
+    locations: [{ id: 'LOC-PLAZA-NIGHT', name: 'The plaza' }, { id: 'LOC-HAND', name: 'The chrome hand' }, { id: 'LOC-DOCKS', name: 'Docks' }],
+  } as unknown as Pick<ParsedStoryboard, 'characters' | 'locations' | 'props'>;
+  const wide = {
+    ...shot(7, { grammar: { scale: 'WS' }, continuity: { characters: ['CHAR-MAN', 'CHAR-VO'], location_id: 'LOC-PLAZA-NIGHT' } }),
+    key_frame_prompt: 'The man waits at the foot of the chrome hand.',
+  };
+  const cast = { characters: ['CHAR-MAN'], props: ['PROP-BRUSH'] };
+  const offered = sizeableIn(world, wide, cast).map((e) => e.id);
+  check('the place, a landmark the frame names, the people and the props can be sized',
+    offered.join() === 'LOC-PLAZA-NIGHT,LOC-HAND,CHAR-MAN,PROP-BRUSH', offered.join());
+  check('a place the frame does not show cannot', !offered.includes('LOC-DOCKS'));
+  check('nor someone out of the cast', !offered.includes('CHAR-HEADBAND') && !offered.includes('CHAR-VO'));
+
+  check('a shot with no nudges has none', Object.keys(sizesOf(wide)).length === 0);
+  const sized = applySizes(world, wide, { 'LOC-HAND': 'much_bigger', 'CHAR-MAN': 'smaller', 'PROP-GONE': 'bigger' });
+  check('nudges are stored on the shot', sized.size_in_frame?.length === 2, JSON.stringify(sized.size_in_frame));
+  check('one for something not on the board is dropped', !sized.size_in_frame?.some((s) => s.entity_id === 'PROP-GONE'));
+  check('the stored form passes the schema', ShotContinuitySchema.safeParse(sized).success);
+  check('and reads back', sizesOf({ ...wide, continuity: sized })['LOC-HAND'] === 'much_bigger');
+  check('the rest of the continuity is untouched', sized.characters.join() === wide.continuity.characters.join() && sized.location_id === 'LOC-PLAZA-NIGHT');
+  check('clearing every nudge clears the field', applySizes(world, { ...wide, continuity: sized }, {}).size_in_frame === null);
+  check('an unknown step is dropped', applySizes(world, wide, { 'CHAR-MAN': 'enormous' as never }).size_in_frame === null);
+  check('same nudges compare equal whatever the order', sameSizes({ a: 'bigger', b: 'smaller' }, { b: 'smaller', a: 'bigger' }));
+  check('a different step does not', !sameSizes({ a: 'bigger' }, { a: 'much_bigger' }) && !sameSizes({ a: 'bigger' }, {}));
+  check('the choices offer a way back', SIZE_CHOICES.some((c) => c.step === null) && SIZE_CHOICES.length === 4);
 }
 
 console.log(

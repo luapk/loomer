@@ -22,6 +22,7 @@ import { SHOT_VARIATION_GROUPS } from './shot-variations';
 import { isVoiceOnlyCharacter } from './character-identity';
 import { SCALE_LADDER, ladderIndex } from './shot-size';
 import { propsInFrame } from './props-in-frame';
+import { placesInView, SIZE_STEPS, type SizeStep } from './scale-ledger';
 
 type Shot = ParsedStoryboard['shots'][number];
 type Grammar = Shot['grammar'];
@@ -318,6 +319,63 @@ export function applyCast(
 export function sameCast(a: FrameCast, b: FrameCast): boolean {
   const same = (x: string[], y: string[]) => x.length === y.length && [...x].sort().join() === [...y].sort().join();
   return same(a.characters, b.characters) && same(a.props, b.props);
+}
+
+// ── How big things are drawn ───────────────────────────────────────────────
+
+/** A nudge to how big one thing is drawn in one frame, by entity ID. */
+export type FrameSizes = Record<string, SizeStep>;
+
+export const SIZE_CHOICES: { step: SizeStep | null; label: string }[] = [
+  { step: 'smaller', label: 'Smaller' },
+  { step: null, label: 'As written' },
+  { step: 'bigger', label: 'Bigger' },
+  { step: 'much_bigger', label: 'Much bigger' },
+];
+
+/** The size nudges stored on a shot. */
+export function sizesOf(shot: Shot): FrameSizes {
+  return Object.fromEntries((shot.continuity.size_in_frame ?? []).map(({ entity_id, size }) => [entity_id, size]));
+}
+
+/**
+ * Everything in a frame whose size can be nudged: the places it shows, the
+ * people in it and the props in it. A voice-over has no size.
+ */
+export function sizeableIn(
+  parsed: Pick<ParsedStoryboard, 'characters' | 'locations' | 'props'>,
+  shot: Shot,
+  cast: FrameCast,
+): { id: string; name: string; kind: 'location' | 'character' | 'prop' }[] {
+  const places = new Set(placesInView(parsed, shot));
+  return [
+    ...parsed.locations.filter((l) => places.has(l.id)).map((l) => ({ id: l.id, name: l.name, kind: 'location' as const })),
+    ...parsed.characters.filter((c) => cast.characters.includes(c.id)).map((c) => ({ id: c.id, name: c.name, kind: 'character' as const })),
+    ...parsed.props.filter((p) => cast.props.includes(p.id)).map((p) => ({ id: p.id, name: p.name, kind: 'prop' as const })),
+  ];
+}
+
+/**
+ * Stores size nudges on the shot. Like the cast, they are a fact about this
+ * frame and belong in its continuity, so every later render keeps them.
+ * Anything not on the board is dropped; none left means the field is cleared.
+ */
+export function applySizes(
+  parsed: Pick<ParsedStoryboard, 'characters' | 'locations' | 'props'>,
+  shot: Shot,
+  wanted: FrameSizes,
+): Shot['continuity'] {
+  const known = [...parsed.locations, ...parsed.characters, ...parsed.props].map((e) => e.id);
+  const kept = known
+    .filter((id) => wanted[id] !== undefined && (SIZE_STEPS as readonly string[]).includes(wanted[id]!))
+    .map((id) => ({ entity_id: id, size: wanted[id]! }));
+  return { ...shot.continuity, size_in_frame: kept.length > 0 ? kept : null };
+}
+
+/** Whether two sets of size nudges are the same. */
+export function sameSizes(a: FrameSizes, b: FrameSizes): boolean {
+  const keys = [...new Set([...Object.keys(a), ...Object.keys(b)])];
+  return keys.every((key) => a[key] === b[key]);
 }
 
 // ── The cast and the words ──────────────────────────────────────────────────

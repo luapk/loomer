@@ -236,6 +236,68 @@ test.describe('frame editor', () => {
     await expect(page.getByTestId('card-cut-note')).toHaveCount(2);
   });
 
+  test('a thing that came out the wrong size can be nudged, and the nudge sticks', async ({ page }) => {
+    const email = uniqueEmail('size');
+    await signUp(page, email);
+    const id = await seedBoard(email);
+    await openEditor(page, id, 2);
+
+    // What the frame shows can be sized; what it does not show is not offered.
+    const sizes = page.getByTestId('frame-sizes');
+    await expect(sizes).toContainText('Gym');
+    await expect(sizes).toContainText('The Man');
+    await expect(sizes).toContainText('Toothbrush');
+    await expect(sizes).not.toContainText('Headband Man');
+    await expect(page.getByTestId('size-PROP-BRUSH-as-written')).toHaveAttribute('aria-checked', 'true');
+
+    await page.getByTestId('size-PROP-BRUSH-much_bigger').click();
+    await page.getByTestId('size-CHAR-MAN-smaller').click();
+    await expect(page.getByTestId('size-PROP-BRUSH-much_bigger')).toHaveAttribute('aria-checked', 'true');
+    await expect(page.getByTestId('frame-render')).toHaveText(/Save and re-render/);
+    await expect(page.getByTestId('frame-editor')).toContainText('size change');
+
+    // Taking the brush out of the frame takes its nudge with it.
+    await page.getByTestId('cast-PROP-BRUSH').click();
+    await expect(sizes).not.toContainText('Toothbrush');
+    await page.getByTestId('cast-PROP-BRUSH').click();
+    await expect(page.getByTestId('size-PROP-BRUSH-much_bigger')).toHaveAttribute('aria-checked', 'true');
+
+    // No image model here: the render is stubbed, the save is real.
+    await page.route(`**/api/storyboard/${id}/regen-shot`, (route) =>
+      route.fulfill({ json: { url: swatch('#7c2d12', 'Shot 2 again') } }));
+    await page.getByTestId('frame-render').click();
+    await expect(page.getByTestId('frame-editor')).toHaveCount(0);
+
+    const stored = (await shotOf(id, 2)).continuity as unknown as { size_in_frame: { entity_id: string; size: string }[] };
+    expect(stored.size_in_frame).toEqual([
+      { entity_id: 'CHAR-MAN', size: 'smaller' },
+      { entity_id: 'PROP-BRUSH', size: 'much_bigger' },
+    ]);
+
+    // Open it again: the editor starts from what the board holds.
+    await openEditor(page, id, 2);
+    await expect(page.getByTestId('size-CHAR-MAN-smaller')).toHaveAttribute('aria-checked', 'true');
+    await page.getByTestId('size-CHAR-MAN-as-written').click();
+    await page.getByTestId('size-PROP-BRUSH-as-written').click();
+    await page.getByTestId('frame-render').click();
+    await expect(page.getByTestId('frame-editor')).toHaveCount(0);
+    expect(((await shotOf(id, 2)).continuity as unknown as { size_in_frame: unknown }).size_in_frame).toBeNull();
+  });
+
+  test('a size for something that is not an entity is refused', async ({ page }) => {
+    const email = uniqueEmail('sizebad');
+    await signUp(page, email);
+    const id = await seedBoard(email);
+    const bad = await page.request.post(`/api/storyboard/${id}/frame-edit`, {
+      data: { shotNumber: 2, sizes: { 'the brush': 'bigger' } },
+    });
+    expect(bad.status()).toBe(400);
+    const wrong = await page.request.post(`/api/storyboard/${id}/frame-edit`, {
+      data: { shotNumber: 2, sizes: { 'PROP-BRUSH': 'gigantic' } },
+    });
+    expect(wrong.status()).toBe(400);
+  });
+
   test("another user's frame cannot be edited", async ({ page, browser }) => {
     const owner = uniqueEmail('feowner');
     const ownerContext = await browser.newContext();

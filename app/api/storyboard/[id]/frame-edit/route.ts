@@ -7,7 +7,7 @@ import type { Prisma } from '@prisma/client';
 import { getDb } from '@/src/lib/db';
 import { requireSession, assertStoryboardAccess } from '@/src/lib/auth';
 import { computeFrameInputs, type FrameInputs } from '@/src/lib/frame-inputs';
-import { applyCast, grammarAfterKeeping, promptAfterKeeping, findVariation } from '@/src/lib/frame-edit';
+import { applyCast, applySizes, grammarAfterKeeping, promptAfterKeeping, findVariation } from '@/src/lib/frame-edit';
 import type { ParsedStoryboard } from '@/src/schema/storyboard';
 
 const RequestSchema = z
@@ -22,18 +22,27 @@ const RequestSchema = z
       .optional(),
     /** Variation IDs from the frame's last render to make part of the board. */
     keep: z.array(z.string().max(40)).max(6).optional(),
+    /** How much bigger or smaller to draw things in this frame. Replaces what was stored. */
+    sizes: z
+      .record(z.string().regex(/^(?:CHAR|LOC|PROP)-[A-Z0-9-]+$/), z.enum(['smaller', 'bigger', 'much_bigger']))
+      .refine((sizes) => Object.keys(sizes).length <= 60, { message: 'Too many sizes' })
+      .optional(),
   })
-  .refine((body) => body.cast || body.keep?.length, { message: 'Nothing to change' });
+  .refine((body) => body.cast || body.keep?.length || body.sizes, { message: 'Nothing to change' });
 
 /**
  * Makes an edit to a rendered frame a change to the board.
  *
- * Two edits, either or both:
+ * Three edits, in any combination:
  *
  *   cast   who and what is in the frame. Characters go into the shot's
  *          continuity; props taken out are recorded on the frame. Nothing is
  *          rendered here — the frame simply becomes out of date, the same as
  *          after any other change to what it was made from.
+ *
+ *   sizes  how much bigger or smaller to draw a person, a thing or the
+ *          place in this frame. Stored on the shot like the cast, and the
+ *          frame becomes out of date in the same way.
  *
  *   keep   the variations the current picture was rendered with ("low angle",
  *          "tighter") are written into the shot's grammar and prompt. The
@@ -63,7 +72,7 @@ export async function POST(
   if (!parsedBody.success) {
     return NextResponse.json({ error: 'Invalid request', details: parsedBody.error.flatten() }, { status: 400 });
   }
-  const { shotNumber, cast } = parsedBody.data;
+  const { shotNumber, cast, sizes } = parsedBody.data;
   const keep = (parsedBody.data.keep ?? []).filter((variationId) => findVariation(variationId) !== null);
 
 
@@ -95,6 +104,10 @@ export async function POST(
       excluded = [...excluded.filter((entityId) => !entityId.startsWith('PROP-')), ...applied.excluded];
     }
 
+    if (sizes) {
+      next = { ...next, continuity: applySizes(board, next, sizes) };
+    }
+
     if (keep.length > 0) {
       const kept = grammarAfterKeeping(next.grammar, keep);
       changes = kept.changes;
@@ -113,10 +126,10 @@ export async function POST(
     });
 
     // Keeping a variation means the picture and the board now agree, so the
-    // frame's record is rewritten to say so. A cast change is the opposite:
+    // frame's record is rewritten to say so. A cast or size change is the opposite:
     // the record is left as it was, and the mismatch is what flags the frame.
     let inputs = (frame?.inputs ?? null) as FrameInputs | null;
-    const brought = keep.length > 0 && !cast && frame?.status === 'done' && inputs !== null;
+    const brought = keep.length > 0 && !cast && !sizes && frame?.status === 'done' && inputs !== null;
     if (brought && inputs) {
       const stored = inputs;
       inputs = computeFrameInputs({

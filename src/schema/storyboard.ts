@@ -316,6 +316,13 @@ export const ShotContinuitySchema = z.object({
     .describe(
       'Props a viewer can actually SEE in this frame, given its framing. Narrower than props_persisting, which lists what exists in the story. Include a prop held, worn or carried by a character only if that part of them is in frame. Leave out anything the shot block places off-screen, below frame, behind camera, or not yet revealed. An empty array when no prop is visible.',
     ),
+  size_in_frame: z
+    .array(z.object({ entity_id: z.string(), size: z.enum(['smaller', 'bigger', 'much_bigger']) }))
+    .nullable()
+    .optional()
+    .describe(
+      'Leave unset. Written only by the frame editor, when the user asks for a character, prop or the location to be drawn bigger or smaller in this one frame.',
+    ),
   light_direction: z.string().describe('Where light comes from in this shot.'),
   time_of_day: z.string().describe('Specific time. e.g. "Late afternoon, ~4:30pm"'),
   screen_positions: z

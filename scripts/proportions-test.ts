@@ -1,7 +1,7 @@
 /** Unit checks for proportions, things seen only as a reflection, and size notes from the editor. */
 import { buildProportions, buildScaleBlock, fractionOf, metresOf } from '../src/lib/scale-ledger.js';
 import { indirectView, seenIndirectly } from '../src/lib/seen-indirectly.js';
-import { attachedReferences } from '../src/lib/frame-inputs.js';
+import { attachedReferences, computeFrameInputs, staleReasons } from '../src/lib/frame-inputs.js';
 import type { ParsedStoryboard } from '../src/schema/storyboard.js';
 import { board, shotOf } from './wrong-midnight-fixture.js';
 
@@ -108,6 +108,30 @@ check('and to keep it faint', plantBlock.includes('Keep it faint'));
 const mirror = shotOf(9, 'MS', 'In the shop window, the reflection of the wireframe ship, sharp and bright.', { introduced: ['PROP-STORMCUNT-WIREFRAME'], location: 'LOC-STREET' });
 check('a reflection that is not faint keeps its picture',
   attachedReferences({ parsed: board, shot: mirror, refUrl, model: 'gemini-2.5-flash-image' }).some((r) => r.id === 'PROP-STORMCUNT-WIREFRAME'));
+
+// ── Size notes from the editor ─────────────────────────────────────────────
+const noted = { ...waiting, continuity: { ...waiting.continuity, size_in_frame: [
+  { entity_id: 'LOC-PLAZA-NIGHT', size: 'much_bigger' }, { entity_id: 'CHAR-RIO', size: 'smaller' }, { entity_id: 'PROP-GONE', size: 'bigger' },
+] } } as ParsedStoryboard['shots'][number];
+const notedBlock = buildScaleBlock(board, noted);
+check('a size note reaches the frame', notedBlock.includes('SIZE NOTES FROM THE DIRECTOR'));
+check('bigger is said as bigger', notedBlock.includes('Draw The plaza far bigger in this frame'));
+check('smaller as smaller', notedBlock.includes('Draw Rio Novak clearly smaller in this frame'));
+check('a note for something not on the board is dropped', !notedBlock.includes('PROP-GONE'));
+check('a note comes last, where it wins', notedBlock.trimEnd().endsWith('about half the size it would otherwise be.'));
+check('a frame with no note has no notes block', !waitingBlock.includes('SIZE NOTES'));
+
+const styleLock = {
+  look: 'Cinematic photoreal', dp_reference: null, lens_default: '35mm', colour_grade: 'Deep blacks',
+  film_stock_feel: null, lighting_register: 'Motivated practicals', texture: null,
+  negative_style: 'No HDR', aspect_ratio: '16:9', raw_block: '',
+};
+const styled = { ...board, style_lock: styleLock } as ParsedStoryboard;
+const ctx = { parsed: styled, refUrl, renderStyle: 'PHOTOREAL', styleKey: null, model: 'gemini-2.5-flash-image' };
+const before = computeFrameInputs({ ...ctx, shot: waiting });
+const after = computeFrameInputs({ ...ctx, shot: noted });
+check('a size note makes the frame out of date', staleReasons(before, after).some((r) => r.kind === 'prompt'));
+check('a frame rendered under the earlier wording is not flagged', staleReasons({ ...before, rule: 2, prompt: 'old' }, before).length === 0);
 
 console.log(
   fail === 0

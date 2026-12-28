@@ -9,7 +9,8 @@ import { Button } from '@/src/components/ui/button';
 import { SHOT_VARIATION_GROUPS, VARIATION_SECTIONS, type VariationSection } from '@/src/lib/shot-variations';
 import {
   castOf, castPromptGaps, cutNotes, findVariation, grammarAfterKeeping, movesCamera, sameCast,
-  toggleVariation as nextSelection, type FrameCast,
+  sameSizes, sizeableIn, sizesOf, SIZE_CHOICES,
+  toggleVariation as nextSelection, type FrameCast, type FrameSizes,
 } from '@/src/lib/frame-edit';
 import type { FrameInputs } from '@/src/lib/frame-inputs';
 import type { ShotKeyFrames } from '@/src/lib/frame-store';
@@ -91,6 +92,8 @@ export function FrameEditor({
     [parsed, shot, frame?.excluded],
   );
   const [cast, setCast] = useState<FrameCast>(current);
+  const storedSizes = useMemo(() => sizesOf(shot), [shot]);
+  const [sizes, setSizes] = useState<FrameSizes>(storedSizes);
   const [selected, setSelected] = useState<string[]>([]);
   const [prompt, setPrompt] = useState(shot.key_frame_prompt);
   const [section, setSection] = useState<VariationSection>('Camera');
@@ -99,6 +102,7 @@ export function FrameEditor({
   useEffect(() => {
     if (!open) return;
     setCast(current);
+    setSizes(storedSizes);
     setSelected([]);
     setPrompt(shot.key_frame_prompt);
     setSection('Camera');
@@ -115,6 +119,15 @@ export function FrameEditor({
   }, [open, busy]);
 
   const castChanged = !sameCast(cast, current);
+  // Only what is in the frame can be sized, so a nudge for something just
+  // taken out goes with it.
+  const sizeable = useMemo(() => sizeableIn(parsed, shot, cast), [parsed, shot, cast]);
+  const wantedSizes = useMemo(
+    () => Object.fromEntries(sizeable.flatMap(({ id }) => (sizes[id] ? [[id, sizes[id]]] : []))) as FrameSizes,
+    [sizeable, sizes],
+  );
+  const sizesChanged = !sameSizes(wantedSizes, storedSizes);
+  const boardChanged = castChanged || sizesChanged;
   const promptChanged = prompt.trim() !== shot.key_frame_prompt.trim();
 
   // What the shot list would say if the selected camera variations were kept,
@@ -166,9 +179,15 @@ export function FrameEditor({
     setBusy('render');
     setError(null);
     try {
-      // A change of cast is a change to the board, saved before the render so
+      // A change of cast or size is a change to the board, saved before the render so
       // the render — and every later one — uses it.
-      if (castChanged && !(await saveBoard({ cast }))) return;
+      if (boardChanged) {
+        const saved = await saveBoard({
+          ...(castChanged ? { cast } : {}),
+          ...(sizesChanged ? { sizes: wantedSizes } : {}),
+        });
+        if (!saved) return;
+      }
 
       const variations = withVariations
         ? selected.map((id) => findVariation(id)?.prompt).filter((p): p is string => Boolean(p))
@@ -224,6 +243,7 @@ export function FrameEditor({
 
   const summary = [
     ...(castChanged ? ['cast change'] : []),
+    ...(sizesChanged ? ['size change'] : []),
     ...selected.map((id) => findVariation(id)?.label ?? id),
     ...(promptChanged ? ['edited prompt'] : []),
   ];
@@ -415,6 +435,51 @@ export function FrameEditor({
               )}
             </section>
 
+            <section data-testid="frame-sizes">
+              <h3 className="text-base font-extrabold tracking-tight text-stone-950">How big things are</h3>
+              <p className="text-[13px] text-stone-500 mb-3">Came out the wrong size? Nudge it.</p>
+              <ul className="space-y-2">
+                {sizeable.map(({ id, name }) => (
+                  <li key={id} className="flex flex-wrap items-center gap-x-3 gap-y-1.5">
+                    <span className="min-w-0 flex-1 basis-28 truncate text-[13px] font-bold text-stone-900">{shortName(name)}</span>
+                    <span
+                      role="radiogroup"
+                      aria-label={`Size of ${shortName(name)}`}
+                      className="inline-flex rounded-full bg-stone-100 p-0.5"
+                    >
+                      {SIZE_CHOICES.map(({ step, label }) => {
+                        const on = (sizes[id] ?? null) === step;
+                        return (
+                          <button
+                            key={label}
+                            type="button"
+                            role="radio"
+                            aria-checked={on}
+                            onClick={() => setSizes((prev) => {
+                              const next = { ...prev };
+                              if (step) next[id] = step; else delete next[id];
+                              return next;
+                            })}
+                            data-testid={`size-${id}-${step ?? 'as-written'}`}
+                            className={`rounded-full px-2.5 py-1 text-xs font-bold transition-colors duration-200 ${
+                              on ? 'bg-stone-950 text-white shadow-sm' : 'text-stone-600 hover:text-stone-950'
+                            }`}
+                          >
+                            {label}
+                          </button>
+                        );
+                      })}
+                    </span>
+                  </li>
+                ))}
+              </ul>
+              {sizesChanged && (
+                <p className="mt-3 text-[13px] font-semibold text-stone-700 animate-rise">
+                  This sticks. Every later render of this frame keeps it.
+                </p>
+              )}
+            </section>
+
             <section>
               <h3 className="text-base font-extrabold tracking-tight text-stone-950">Direct the shot</h3>
               <p className="text-[13px] text-stone-500 mb-3">
@@ -489,7 +554,7 @@ export function FrameEditor({
           </p>
           <Button disabled={busy !== null} onClick={() => { void render(true); }} data-testid="frame-render">
             {busy === 'render' && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
-            {castChanged ? 'Save and re-render' : 'Re-render'}
+            {boardChanged ? 'Save and re-render' : 'Re-render'}
           </Button>
         </div>
       </div>
