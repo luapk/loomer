@@ -117,4 +117,18 @@ test.describe('image models', () => {
     await expect(page.getByRole('listbox')).toHaveCount(0);
     await expect(picker).toHaveAttribute('data-value', 'gemini-nano-banana-3');
   });
+
+  test('a long project name is set as a short name with a line under it', async ({ page }) => {
+    const email = uniqueEmail('title');
+    await signUp(page, email);
+    const { id } = await seedStoryboard(email, 'Wrong Midnight — the Fuse to the Ship');
+
+    await page.goto(`/storyboard/${id}`);
+    await expect(page.getByTestId('board-name')).toHaveText('Wrong Midnight');
+    await expect(page.getByTestId('board-line')).toHaveText('The Fuse to the Ship');
+
+    await page.goto('/list');
+    await expect(page.getByRole('heading', { name: 'Wrong Midnight', exact: true })).toBeVisible();
+    await expect(page.getByText('The Fuse to the Ship', { exact: true })).toBeVisible();
+  });
 });

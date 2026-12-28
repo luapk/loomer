@@ -1,4 +1,5 @@
 import { getDb } from '@/src/lib/db';
+import { titleParts } from '@/src/lib/title-parts';
 import { getSession } from '@/src/lib/auth';
 import { redirect } from 'next/navigation';
 
@@ -9,14 +10,6 @@ import Link from 'next/link';
 import { FilmIcon, Plus, ExternalLink } from 'lucide-react';
 import { StoryboardRowActions, StoryboardRenameButton } from './StoryboardRowActions';
 
-function toTitleCase(str: string): string {
-  const minors = new Set(['a', 'an', 'the', 'and', 'but', 'or', 'for', 'nor', 'on', 'at', 'to', 'by', 'in', 'of', 'up']);
-  return str
-    .toLowerCase()
-    .replace(/[^\s-]+/g, (word, offset) =>
-      offset === 0 || !minors.has(word) ? word.charAt(0).toUpperCase() + word.slice(1) : word
-    );
-}
 
 const STATUS_LABELS: Record<string, { label: string; variant: 'default' | 'outline' | 'success' | 'warning' | 'error' }> = {
   DRAFT: { label: 'Draft', variant: 'outline' },
@@ -100,25 +93,36 @@ export default async function ListPage() {
             const statusInfo = STATUS_LABELS[sb.status] ?? { label: sb.status, variant: 'default' as const };
             const shotCount = sb.shot_count;
 
+            const { name, line } = titleParts(sb.title);
+
             return (
-              <div key={sb.id} className="group glass lift rounded-3xl p-5 flex items-center justify-between gap-4">
+              // On a phone the name gets the full width and the actions sit
+              // beneath it; side by side they squeezed the name to a letter.
+              <div key={sb.id} className="group glass lift rounded-3xl p-5 flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
                 <div className="min-w-0 flex-1">
                   <div className="flex items-center gap-1 min-w-0">
-                    <h3 className="text-lg font-extrabold tracking-tight text-stone-950 truncate">{toTitleCase(sb.title)}</h3>
+                    <h3 className="text-xl font-extrabold tracking-tight text-stone-950 truncate" title={sb.title}>{name}</h3>
                     <StoryboardRenameButton id={sb.id} title={sb.title} />
                   </div>
-                  <p className="num text-[13px] font-semibold text-stone-500 mt-0.5">
-                    {sb.created_at.toLocaleDateString('en-GB', {
-                      day: 'numeric',
-                      month: 'short',
-                      year: 'numeric',
-                    })}
-                    {shotCount !== null && <span className="disc disc-soft h-5 px-2 text-[11px] ml-2 align-middle">{shotCount} shots</span>}
-                  </p>
+                  {line && <p className="text-[14px] font-medium text-stone-500 truncate">{line}</p>}
+                  <div className="mt-2.5 flex flex-wrap items-center gap-x-2 gap-y-1.5">
+                    <span className="num whitespace-nowrap text-[13px] font-semibold text-stone-500">
+                      {sb.created_at.toLocaleDateString('en-GB', {
+                        day: 'numeric',
+                        month: 'short',
+                        year: 'numeric',
+                      })}
+                    </span>
+                    {shotCount !== null && (
+                      <span className="disc disc-soft num h-5 px-2 text-[11px]">
+                        {shotCount} {shotCount === 1 ? 'shot' : 'shots'}
+                      </span>
+                    )}
+                    <Badge variant={statusInfo.variant}>{statusInfo.label}</Badge>
+                  </div>
                 </div>
                 <div className="flex items-center gap-2 flex-shrink-0">
-                  <Badge variant={statusInfo.variant}>{statusInfo.label}</Badge>
-                  <Button asChild size="sm" variant="secondary">
+                  <Button asChild size="sm" variant="secondary" className="flex-1 sm:flex-none">
                     <Link href={`/storyboard/${sb.id}`}>
                       <ExternalLink className="h-3 w-3" />
                       Open

@@ -39,16 +39,9 @@ const Animatic = dynamic(() => import('./Animatic').then((m) => m.Animatic), {
   ssr: false,
 });
 
-function toTitleCase(str: string): string {
-  const minors = new Set(['a', 'an', 'the', 'and', 'but', 'or', 'for', 'nor', 'on', 'at', 'to', 'by', 'in', 'of', 'up']);
-  return str
-    .toLowerCase()
-    .replace(/[^\s-]+/g, (word, offset) =>
-      offset === 0 || !minors.has(word) ? word.charAt(0).toUpperCase() + word.slice(1) : word
-    );
-}
 import type { ImageModel, ImageModelsResponse } from '@/app/api/google-models/route';
 import { DEFAULT_IMAGE_MODEL, knownImageModel, looksLikeImageModel, pickerModels, settleModel } from '@/src/lib/image-models';
+import { titleParts } from '@/src/lib/title-parts';
 import { ModelPicker } from './ModelPicker';
 import type { ReferenceStills } from '@/src/lib/reference-stills';
 import type { ShotKeyFrames } from '@/app/api/storyboard/[id]/generate-shots/route';
@@ -1614,6 +1607,12 @@ export function StoryboardWorkspace({ initialStoryboardId }: { initialStoryboard
   // A finished board asked to render again means every frame, not the none
   // that are missing. A part-finished one means the rest.
   const allShotNumbers = (parsedForStale?.shots ?? []).map((shot) => shot.shot_number);
+  // The name is set large; the rest of the title, or failing that the first
+  // line of the story, sits under it.
+  const shownTitle =
+    'title' in state && state.title && (isLoaded || isGenerating || isParsing)
+      ? titleParts(state.title, parsedForStale?.narrative_arc)
+      : null;
   const framesDone = allShotNumbers.filter((n) => shotKeyFrames[String(n)]?.status === 'done').length;
   const boardComplete = allShotNumbers.length > 0 && framesDone === allShotNumbers.length;
   const entityDisplayName = (entityId: string): string => {
@@ -1722,21 +1721,31 @@ export function StoryboardWorkspace({ initialStoryboardId }: { initialStoryboard
               style={{ color: 'var(--ink)' }}
             />
           ) : (
-            <div className="group flex items-start gap-2">
-              <h1 className="display text-4xl sm:text-5xl animate-rise" style={{ color: 'var(--ink)' }}>
-                {isLoaded && 'title' in state ? toTitleCase(state.title)
-                  : (isGenerating || isParsing) && 'title' in state && state.title ? toTitleCase(state.title)
-                  : <>Fine tune with <span className="accent-serif">film theory.</span></>}
-              </h1>
-              {isLoaded && 'title' in state && (
-                <button
-                  type="button"
-                  title="Rename"
-                  onClick={() => { setTitleDraft('title' in state ? state.title : ''); setEditingTitle(true); }}
-                  className="opacity-0 group-hover:opacity-100 focus-visible:opacity-100 transition-opacity mt-2 p-1.5 rounded-full hover:bg-stone-900/[0.06] text-stone-400 hover:text-stone-900 flex-shrink-0"
+            <div>
+              <div className="group flex items-start gap-2">
+                <h1 className="display text-4xl sm:text-5xl animate-rise" style={{ color: 'var(--ink)' }} data-testid="board-name">
+                  {shownTitle
+                    ? shownTitle.name
+                    : <>Fine tune with <span className="accent-serif">film theory.</span></>}
+                </h1>
+                {isLoaded && 'title' in state && (
+                  <button
+                    type="button"
+                    title="Rename"
+                    onClick={() => { setTitleDraft('title' in state ? state.title : ''); setEditingTitle(true); }}
+                    className="opacity-0 group-hover:opacity-100 focus-visible:opacity-100 transition-opacity mt-2 p-1.5 rounded-full hover:bg-stone-900/[0.06] text-stone-400 hover:text-stone-900 flex-shrink-0"
+                  >
+                    <Pencil className="h-3.5 w-3.5" />
+                  </button>
+                )}
+              </div>
+              {shownTitle?.line && (
+                <p
+                  className="mt-2.5 max-w-xl text-[15px] sm:text-[17px] font-semibold leading-snug tracking-tight text-stone-500 line-clamp-2 animate-rise [animation-delay:60ms]"
+                  data-testid="board-line"
                 >
-                  <Pencil className="h-3.5 w-3.5" />
-                </button>
+                  {shownTitle.line}
+                </p>
               )}
             </div>
           )}
