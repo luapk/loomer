@@ -70,3 +70,38 @@ The brief says 4 reference pictures per call. This allows 6 on the Pro model, wh
 4. Check frames 4, 8 and 20: no match unless the frame names it in view.
 5. Check frames 16 to 21: one ship.
 6. If faces still drift, try the Pro model before anything else.
+
+## Second pass, after the board was rendered again
+
+The re-rendered board was better (no orb on the balcony, one ship, a steadier face) and showed what the first pass had not fixed. The board was not written again, only its stills and frames, so none of the parser fields below were in play: everything here had to work from the text.
+
+### What was still wrong
+
+- **Sizes stated in metres were not held.** The 20 m hand came back about three times the height of the woman in front of it. The wide-shot wording also said a person takes "about half the frame height", which was read as a target.
+- **A reflection was drawn as the thing.** Frame 8 wanted the ship as a faint, upside-down reflection in a puddle. Its still was attached, so it was drawn as a bright object on the paving, the size of a toy.
+- **The street off the plaza was another town.** It was linked to the plaza, but the note sent with the plaza's picture was written for one thing in two states and told the model to take the background from the description.
+- **"TERRA" stayed on the orb.** Nothing in the script asks for it.
+
+### What changed
+
+- **Proportions.** Where a frame holds something far bigger than a person, the prompt now gives a ladder: the largest thing, then each other thing as a fraction of it ("stands about 1.7 m, about one twelfth the size of the chrome hand"), and a plain instruction not to draw the giant as a few times a person's height. A wide shot is told to frame for the giant. The half-the-frame figure is gone. See `buildProportions` in `src/lib/scale-ledger.ts`.
+- **One size across states.** A ship that is 20 m in wireframe is 20 m solid, even when the Bible says so only once.
+- **Seen at one remove.** A prop the description names only as a reflection, a shadow or a picture is not sized and is described as such. When the description also asks for it to be faint, its reference still is not attached. See `src/lib/seen-indirectly.ts`. This is a further narrowing of "attach what the frame shows".
+- **Same world.** A place linked to a different place is drawn from that place's picture with a note to share its architecture, paving, light sources and weather. One place at two times of day keeps the old note.
+- **Lettering.** Reference prompts end with a reminder that unlabelled surfaces stay blank, and frames are told not to copy lettering seen in a still.
+- **A size nudge per frame.** The frame editor can ask for anything in the frame to be drawn smaller, bigger or much bigger. It is stored on the shot (`continuity.size_in_frame`) and comes last in the size block, where it wins.
+
+Frames rendered before this pass are not flagged as out of date by the new wording (the fingerprint's `rule` went from 2 to 3).
+
+### Not addressed in this pass
+
+- **Faces** are still held only by each character's one still.
+- **Who stands on which side** in a two-shot seen from behind (frames 9 and 12 swapped the pair) depends on `screen_positions`, which this board does not have.
+- **A thing caught mid-change** (frame 16, the ship half drawn) is drawn finished when its finished still is attached.
+
+### How to test this pass
+
+1. Redo the street still, then the orb still. The street should now share the plaza's lanterns and brick; the orb should carry no lettering.
+2. Re-render frames 7, 8, 12 and 21.
+3. Frame 7: the hand about twelve times her height. Frame 8: a faint reflection in a puddle and no ship on the ground. Frame 21: Rio small under a ship about twelve times her length.
+4. If one is still off, open the frame, use "How big things are", and re-render.
