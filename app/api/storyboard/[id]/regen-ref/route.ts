@@ -11,7 +11,7 @@ import type { ParsedStoryboard } from '@/src/schema/storyboard';
 import { PHOTOREAL_STYLE } from '@/src/lib/photoreal-style';
 import { RESTYLE_IDENTITY_NOTE, styleKey, withMadeIn } from '@/src/lib/ref-style';
 import { fetchImageAsBase64 } from '@/src/lib/shot-render';
-import { PLAIN_SURFACES_RULE, referenceBases, sameSubjectNote } from '@/src/lib/reference-rules';
+import { PLAIN_SURFACES_REPRISE, PLAIN_SURFACES_RULE, baseNote, referenceBases } from '@/src/lib/reference-rules';
 
 export const dynamic = 'force-dynamic';
 export const maxDuration = 300;
@@ -28,16 +28,16 @@ function buildPrompt(
   styleSummary?: string | null,
 ): string {
   if (renderStyle === 'WATERCOLOUR_SKETCH') {
-    return `Style: ${WATERCOLOUR_STYLE}\n\n${PLAIN_SURFACES_RULE}\n\n${basePrompt}`;
+    return `Style: ${WATERCOLOUR_STYLE}\n\n${PLAIN_SURFACES_RULE}\n\n${basePrompt}\n\n${PLAIN_SURFACES_REPRISE}`;
   }
   if (renderStyle === 'STYLE_REF') {
     // The conditioning images carry the look; the summary states it in words
     // so a fine-tune doesn't drift off-style.
     return styleSummary
-      ? `Style: ${styleSummary}\n\n${PLAIN_SURFACES_RULE}\n\n${basePrompt}`
-      : `${PLAIN_SURFACES_RULE}\n\n${basePrompt}`;
+      ? `Style: ${styleSummary}\n\n${PLAIN_SURFACES_RULE}\n\n${basePrompt}\n\n${PLAIN_SURFACES_REPRISE}`
+      : `${PLAIN_SURFACES_RULE}\n\n${basePrompt}\n\n${PLAIN_SURFACES_REPRISE}`;
   }
-  return `Style: ${PHOTOREAL_STYLE}\n\n${PLAIN_SURFACES_RULE}\n\n${basePrompt}`;
+  return `Style: ${PHOTOREAL_STYLE}\n\n${PLAIN_SURFACES_RULE}\n\n${basePrompt}\n\n${PLAIN_SURFACES_REPRISE}`;
 }
 
 async function generateOneImage(
@@ -203,7 +203,7 @@ export async function POST(
       const baseImg = baseUrl ? await fetchImageAsBase64(baseUrl) : null;
       const base = [...parsed.characters, ...parsed.locations, ...parsed.props].find((e) => e.id === baseId);
       const baseName = (base?.name.split(/\s[—–]\s/)[0] ?? baseId).trim();
-      if (baseImg) identity = { ...baseImg, note: sameSubjectNote(baseName) };
+      if (baseImg) identity = { ...baseImg, note: baseNote(entityId, baseId, baseName) };
     }
   }
 

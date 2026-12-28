@@ -1,5 +1,5 @@
 /** Unit checks for which reference stills must be drawn to match another. */
-import { referenceBases, sameSubjectNote, PLAIN_SURFACES_RULE } from '../src/lib/reference-rules.js';
+import { referenceBases, sameSubjectNote, baseNote, PLAIN_SURFACES_RULE, PLAIN_SURFACES_REPRISE } from '../src/lib/reference-rules.js';
 import { SINGLE_FRAME_GUARD } from '../src/lib/shot-prompt.js';
 import type { ParsedStoryboard } from '../src/schema/storyboard.js';
 
@@ -87,6 +87,15 @@ check('the note names the base and keeps the design', /shows The plaza\./.test(s
 check('the lettering rule allows text the description spells out', /ONLY where the description below spells out the exact text/.test(PLAIN_SURFACES_RULE));
 
 check('the frame guard forbids invented lettering too', /spells out the exact text/.test(SINGLE_FRAME_GUARD));
+
+// ── A place linked to a different place ────────────────────────────────────
+check('a street off a plaza is briefed as the same world', baseNote('LOC-STREET', 'LOC-PLAZA-NIGHT', 'The plaza').startsWith('[SAME WORLD'));
+check('and told to share its architecture and paving', /same architecture/.test(baseNote('LOC-STREET', 'LOC-PLAZA-NIGHT', 'The plaza')) && /same paving/.test(baseNote('LOC-STREET', 'LOC-PLAZA-NIGHT', 'The plaza')));
+check('a landmark inside a place is the same world too', baseNote('LOC-HAND', 'LOC-PLAZA-NIGHT', 'The plaza').startsWith('[SAME WORLD'));
+check('one place at two hours is the same subject', baseNote('LOC-PIER-NIGHT', 'LOC-PIER-DAY', 'The pier').startsWith('[SAME SUBJECT'));
+check('a prop in another state is the same subject', baseNote('PROP-SHIP-SOLID', 'PROP-SHIP-WIREFRAME', 'The ship').startsWith('[SAME SUBJECT'));
+check('a character in another guise is the same subject', baseNote('CHAR-MAN-SCRUBS', 'CHAR-MAN', 'The Man').startsWith('[SAME SUBJECT'));
+check('the closing reminder names a blank globe', /globe/.test(PLAIN_SURFACES_REPRISE) && /no words/.test(PLAIN_SURFACES_REPRISE));
 
 console.log(
   fail === 0

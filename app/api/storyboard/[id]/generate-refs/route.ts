@@ -1,5 +1,5 @@
 import { fetchImageAsBase64 } from '@/src/lib/shot-render';
-import { PLAIN_SURFACES_RULE, referenceBases, sameSubjectNote } from '@/src/lib/reference-rules';
+import { PLAIN_SURFACES_REPRISE, PLAIN_SURFACES_RULE, baseNote, referenceBases } from '@/src/lib/reference-rules';
 import { NextRequest, NextResponse } from 'next/server';
 import { GoogleGenAI, Modality } from '@google/genai';
 import { put } from '@vercel/blob';
@@ -41,15 +41,15 @@ function buildPrompt(
 ): string {
   const base = entity.reference_still_prompt;
   if (renderStyle === 'WATERCOLOUR_SKETCH') {
-    return `${REF_PREAMBLE}\n\nStyle: ${WATERCOLOUR_STYLE}\n\n${base}`;
+    return `${REF_PREAMBLE}\n\nStyle: ${WATERCOLOUR_STYLE}\n\n${base}\n\n${PLAIN_SURFACES_REPRISE}`;
   }
   if (renderStyle === 'STYLE_REF') {
     const styleNote = styleRefDescription
       ? `${styleRefDescription} Match this style exactly, as shown in the provided style reference image(s).`
       : 'Match the visual style of the provided style reference image(s).';
-    return `${REF_PREAMBLE}\n\nStyle: ${styleNote}\n\n${base}`;
+    return `${REF_PREAMBLE}\n\nStyle: ${styleNote}\n\n${base}\n\n${PLAIN_SURFACES_REPRISE}`;
   }
-  return `${REF_PREAMBLE}\n\nStyle: ${PHOTOREAL_STYLE}\n\n${base}`;
+  return `${REF_PREAMBLE}\n\nStyle: ${PHOTOREAL_STYLE}\n\n${base}\n\n${PLAIN_SURFACES_REPRISE}`;
 }
 
 
@@ -299,7 +299,7 @@ export async function POST(
             const baseUrl = baseId ? (stillFor(baseId) ?? null) : null;
             const baseImg = baseUrl ? await fetchImageAsBase64(baseUrl) : null;
             const sameSubject = baseId && baseImg
-              ? { img: baseImg, note: sameSubjectNote(displayNames[baseId] ?? baseId) }
+              ? { img: baseImg, note: baseNote(entity.id, baseId, displayNames[baseId] ?? baseId) }
               : null;
 
             // 2 candidates in parallel per entity: small enough fan-out (2 concurrent

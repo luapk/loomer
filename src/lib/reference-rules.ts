@@ -30,6 +30,37 @@ export function sameSubjectNote(baseName: string): string {
   );
 }
 
+/**
+ * Introduces the picture of a place that the one being drawn adjoins or sits
+ * inside. A street "off the plaza" is not the plaza again, so "keep the design
+ * identical wherever the two overlap" gave the model nothing to hold: nothing
+ * overlapped, and the street came back as another town in another century.
+ */
+export function sameWorldNote(baseName: string): string {
+  return (
+    `[SAME WORLD: The picture below shows ${baseName}. The place you are drawing now is part of it or ` +
+    'opens straight off it, on the same night in the same city. Build it from the same things: the ' +
+    'same architecture, period and building materials, the same paving, the same street furniture and ' +
+    'kinds of light source, the same weather and palette. Someone cutting from one to the other must ' +
+    'believe they are a few steps apart. Take what is in view and how it is framed from the description.]'
+  );
+}
+
+/**
+ * The note to put with a base picture: the same thing in another state, or,
+ * for two places that are not one place at different hours, the same world.
+ */
+export function baseNote(derivedId: string, baseId: string, baseName: string): string {
+  const places = derivedId.startsWith('LOC-') && baseId.startsWith('LOC-');
+  const sameSpot = placeStem(derivedId) !== null && placeStem(derivedId) === placeStem(baseId);
+  return places && !sameSpot ? sameWorldNote(baseName) : sameSubjectNote(baseName);
+}
+
+/** Closes every reference-still prompt: the last thing read is what is held. */
+export const PLAIN_SURFACES_REPRISE =
+  'Before you finish: the picture carries no words, letters, numerals, logos or engraved names anywhere, ' +
+  'except text the description above spells out. A globe, sign, plaque or label with no text given stays blank.';
+
 type Kind = 'character' | 'location' | 'prop';
 type Linkable = { id: string; name: string; kind: Kind; text: string; basedOn: string | null };
 
