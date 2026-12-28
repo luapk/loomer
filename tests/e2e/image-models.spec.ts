@@ -53,7 +53,8 @@ test.describe('image models', () => {
     ]);
 
     const picker = await openPicker(page, id);
-    await expect(picker).toHaveValue('gemini-3-pro-image');
+    await expect(picker).toHaveAttribute('data-value', 'gemini-3-pro-image');
+    await expect(picker).toContainText('Nano Banana Pro');
     await expect.poll(() => savedModel(id)).toBe('gemini-3-pro-image');
   });
 
@@ -65,8 +66,8 @@ test.describe('image models', () => {
     await googleLists(page, [{ id: 'gemini-2.5-flash-image', label: 'Nano Banana' }]);
 
     const picker = await openPicker(page, id);
-    await expect(picker).toHaveValue('gemini-3.1-flash-image-preview');
-    await expect(picker.locator('option:checked')).toContainText('Not in Google’s current list');
+    await expect(picker).toHaveAttribute('data-value', 'gemini-3.1-flash-image-preview');
+    await expect(picker).toContainText('Not in Google’s current list');
     expect(await savedModel(id)).toBe('gemini-3.1-flash-image-preview');
   });
 
@@ -80,9 +81,40 @@ test.describe('image models', () => {
     ]);
 
     const picker = await openPicker(page, id);
-    await expect(picker.locator('option')).toHaveCount(2);
-    await picker.selectOption('gemini-nano-banana-4');
-    await expect(picker.locator('option:checked')).toContainText('Nano Banana 4');
-    await expect(picker.locator('option:checked')).toContainText('3 credits a picture');
+    await picker.click();
+    await expect(page.getByRole('option')).toHaveCount(2);
+    const fresh = page.getByTestId('image-model-option-gemini-nano-banana-4');
+    // Name, mark and price are separate pieces, not one run-on sentence.
+    await expect(fresh).toContainText('Nano Banana 4');
+    await expect(fresh).toContainText('New');
+    await expect(fresh).toContainText('3 credits');
+    await fresh.click();
+    await expect(page.getByRole('listbox')).toHaveCount(0);
+    await expect(picker).toHaveAttribute('data-value', 'gemini-nano-banana-4');
+    await expect(picker).toContainText('3 credits');
+  });
+
+  test('the picker works from the keyboard', async ({ page }) => {
+    const email = uniqueEmail('keys');
+    await signUp(page, email);
+    const { id } = await seedStoryboard(email);
+    await googleLists(page, [
+      { id: 'gemini-2.5-flash-image', label: 'Nano Banana' },
+      { id: 'gemini-nano-banana-3', label: 'Nano Banana 3', credits: 2 },
+    ]);
+
+    const picker = await openPicker(page, id);
+    await picker.focus();
+    await page.keyboard.press('ArrowDown');
+    await expect(page.getByRole('listbox')).toBeFocused();
+    await page.keyboard.press('ArrowDown');
+    await page.keyboard.press('Enter');
+    await expect(picker).toHaveAttribute('data-value', 'gemini-nano-banana-3');
+    await expect(picker).toBeFocused();
+
+    await picker.click();
+    await page.keyboard.press('Escape');
+    await expect(page.getByRole('listbox')).toHaveCount(0);
+    await expect(picker).toHaveAttribute('data-value', 'gemini-nano-banana-3');
   });
 });

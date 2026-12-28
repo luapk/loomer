@@ -49,6 +49,7 @@ function toTitleCase(str: string): string {
 }
 import type { ImageModel, ImageModelsResponse } from '@/app/api/google-models/route';
 import { DEFAULT_IMAGE_MODEL, knownImageModel, looksLikeImageModel, pickerModels, settleModel } from '@/src/lib/image-models';
+import { ModelPicker } from './ModelPicker';
 import type { ReferenceStills } from '@/src/lib/reference-stills';
 import type { ShotKeyFrames } from '@/app/api/storyboard/[id]/generate-shots/route';
 import type { ContinuityIssue, ContinuityCheckResult } from '@/app/api/storyboard/[id]/check-continuity/route';
@@ -1928,22 +1929,12 @@ export function StoryboardWorkspace({ initialStoryboardId }: { initialStoryboard
                 One moment…
               </div>
             ) : (
-              <div className="relative">
-                <select
-                  data-testid="image-model"
-                  value={imageModel}
-                  onChange={(e) => setImageModel(e.target.value)}
-                  disabled={state.phase === 'generating_refs'}
-                  className="w-full appearance-none rounded-xl border border-stone-200 bg-white px-3.5 py-2.5 pr-9 text-[13px] font-semibold text-stone-900 hover:border-stone-300 focus:border-stone-900 focus:outline-none transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
-                >
-                  {pickerModels(availableModels, imageModel).map((m) => (
-                    <option key={m.id} value={m.id}>
-                      {m.label}: {m.description} · {m.credits} {m.credits === 1 ? 'credit' : 'credits'} a picture
-                    </option>
-                  ))}
-                </select>
-                <svg className="pointer-events-none absolute right-2.5 top-1/2 h-3 w-3 -translate-y-1/2 text-stone-400" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 9l-7 7-7-7" /></svg>
-              </div>
+              <ModelPicker
+                models={pickerModels(availableModels, imageModel)}
+                value={imageModel}
+                onChange={setImageModel}
+                disabled={state.phase === 'generating_refs'}
+              />
             )}
           </div>
 

@@ -28,7 +28,7 @@ export const KNOWN_IMAGE_MODELS: KnownImageModel[] = [
   {
     id: 'gemini-2.5-flash-image',
     label: 'Nano Banana',
-    description: 'The original. Fastest, best value',
+    description: 'Fastest, best value',
     credits: 1,
     references: 4,
   },
@@ -146,7 +146,7 @@ export function offeredModels(listed: ListedModel[] | null, viewer: { admin: boo
     .map((model) => ({
       id: model.id,
       label: model.displayName?.trim() || model.id,
-      description: 'New from Google, not tried here yet',
+      description: 'Not tried here yet',
       credits: UNKNOWN_MODEL_CREDITS,
       isNew: true,
     }));
