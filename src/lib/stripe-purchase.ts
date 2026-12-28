@@ -28,7 +28,7 @@ const PURCHASE_EVENTS = new Set(['checkout.session.completed', 'payment_intent.s
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === 'object' && value !== null;
 
-/** The ledger key for a payment intent. Every grant for a payment goes in under this. */
+/** The ledger key for a payment intent. Shared with auto top-up, which grants as soon as its charge settles. */
 export function paymentRefFor(paymentIntentId: string): string {
   return `stripe:${paymentIntentId}`;
 }

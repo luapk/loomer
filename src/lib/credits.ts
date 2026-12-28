@@ -10,6 +10,7 @@
  */
 
 import { Prisma, type PrismaClient } from '@prisma/client';
+import type { Charger } from './auto-reload';
 import { KNOWN_IMAGE_MODELS, creditsFor } from './image-models';
 import type { Session } from './auth.js';
 
@@ -180,12 +181,17 @@ async function spend(
  *
  * Throws InsufficientCreditsError when the balance won't cover it. Admins are
  * exempt and this is a no-op returning 0.
+ *
+ * With automatic top-up on, a balance that falls short is topped up first and
+ * the debit tried once more, so the render goes ahead instead of stopping at
+ * a paywall the user already agreed to pay through. `charge` stands in for
+ * Stripe in tests.
  */
 export async function debit(
   db: PrismaClient,
   session: Pick<Session, 'uid' | 'role'>,
   amount: number,
-  opts: { storyboardId?: string; note?: string } = {},
+  opts: { storyboardId?: string; note?: string; charge?: Charger } = {},
 ): Promise<number> {
   if (isExempt(session) || amount <= 0) return 0;
 
@@ -193,15 +199,27 @@ export async function debit(
   // the first thing they generate isn't a paywall.
   await ensureStarterCredits(db, session.uid);
 
-  const spent = await spend(db, session.uid, amount, opts);
+  const reload = (need?: number) =>
+    import('@/src/lib/auto-reload')
+      .then(({ maybeAutoReload }) => maybeAutoReload(db, session.uid, {
+        ...(need !== undefined ? { need } : {}),
+        ...(opts.charge ? { charge: opts.charge } : {}),
+      }))
+      .catch(() => null); // auto top-up is best-effort by design
+
+  let spent = await spend(db, session.uid, amount, opts);
+  if (!spent.ok) {
+    const outcome = await reload(amount);
+    if (outcome?.status === 'charged' && outcome.granted) {
+      spent = await spend(db, session.uid, amount, opts);
+    }
+  }
   if (!spent.ok) throw new InsufficientCreditsError(amount, spent.balance);
 
   // Top up in the background if this debit crossed the user's threshold.
   // Deliberately not awaited and never allowed to throw: a card problem must
   // not fail the generation the user just paid for.
-  void import('@/src/lib/auto-reload')
-    .then(({ maybeAutoReload }) => maybeAutoReload(db, session.uid))
-    .catch(() => { /* auto-reload is best-effort by design */ });
+  void reload();
 
   return amount;
 }

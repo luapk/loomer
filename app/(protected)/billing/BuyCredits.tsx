@@ -151,7 +151,7 @@ export function BuyCredits({ packs, configured }: { packs: Pack[]; configured: b
             <p className="text-sm font-bold text-stone-950">Automatic top-up</p>
             <p className="text-xs text-stone-500 mt-0.5">
               {autoPack
-                ? `Buys the ${packs.find((p) => p.id === autoPack)?.label ?? autoPack} pack whenever your balance drops below ${threshold} credits.`
+                ? `Buys the ${packs.find((p) => p.id === autoPack)?.label ?? autoPack} pack when your balance drops below ${threshold} credits, or when a render needs more than you have.`
                 : 'Off. Rendering pauses when you run out.'}
             </p>
           </div>

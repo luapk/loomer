@@ -66,10 +66,11 @@ export async function POST(request: NextRequest) {
       note: `${credits} credits (${packId})`,
     });
 
-    // A successful charge clears any earlier auto-reload failure.
+    // A successful charge clears any earlier auto top-up failure, and the
+    // claim an automatic charge took while it was on its way.
     await db.user.update({
       where: { id: userId },
-      data: { auto_reload_failed_at: null },
+      data: { auto_reload_failed_at: null, ...(purchase.auto ? { auto_reload_started_at: null } : {}) },
     }).catch(() => { /* non-critical */ });
 
     return NextResponse.json({ received: true, credited: credits });

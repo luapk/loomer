@@ -34,6 +34,9 @@ model User {
   // Set when an off-session charge fails (expired card). Surfaces a banner and
   // stops us retrying on every debit.
   auto_reload_failed_at DateTime?
+  // Set while an automatic charge is on its way, and cleared when it settles
+  // or fails. Stops every debit in a busy render starting its own charge.
+  auto_reload_started_at DateTime?
 
   @@map("users")
 }

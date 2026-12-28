@@ -208,3 +208,41 @@ larger cut and neither is in the stack.
 
 Sequenced so step 1–2 can ship alone if Paul wants the spending gate live
 before payments are wired up.
+
+## Revisited 28 Dec 2026: three faults in the money paths
+
+Found reading the code end to end, before card payment had taken a real
+purchase. None was seen in production; each is shown by a test that fails on
+the old code or follows directly from what Stripe sends.
+
+1. **One purchase credited twice.** Hosted Checkout sends
+   `checkout.session.completed` and `payment_intent.succeeded` for the same
+   money, the checkout route copies the pack metadata onto both, and grants
+   were keyed on the event id. The key is now the payment intent
+   (`stripe:<pi_id>`), which both events share. This replaces "grants with
+   `payment_ref = stripe:<event.id>`" above. `src/lib/stripe-purchase.ts`.
+2. **A balance could be overdrawn.** `debit` read the balance and wrote the
+   charge as two statements. Eight requests against five credits: six went
+   through. Read and write now share one serializable transaction.
+3. **Automatic top-up could charge several times for one shortfall.** Every
+   debit under the threshold started its own off-session charge until the
+   first one's webhook landed. A claim on the user row
+   (`auto_reload_started_at`) now lets one request charge; it clears when the
+   charge settles or fails and lapses after ten minutes.
+
+### Two changes to how automatic top-up behaves
+
+- **It now grants credits itself when the charge settles at once.** The
+  original rule was "it charges but never grants". That rule protected against
+  a double grant, which the payment-keyed ledger now does by construction: the
+  webhook's grant for the same payment is a no-op. Granting at once is what
+  lets the next change work.
+- **It covers a render the balance cannot.** Before, top-up only ran *after* a
+  debit that crossed the threshold. A user on 30 credits with a threshold of
+  25 who started a 42-credit board was refused, with top-up switched on and a
+  card saved. Now a debit that falls short tops up first and tries once more.
+  It charges only if one pack would cover the render; otherwise it charges
+  nothing and the render is refused as before. The billing page says so.
+
+Still true: it never fails the render that triggered it, and a declined card
+is left alone for six hours.
