@@ -71,6 +71,30 @@ test.describe('image models', () => {
     expect(await savedModel(id)).toBe('gemini-3.1-flash-image-preview');
   });
 
+  test('a board with no model of its own starts on the recommended one', async ({ page }) => {
+    const email = uniqueEmail('default');
+    await signUp(page, email);
+    const { id } = await seedStoryboard(email);
+    await googleLists(page, [
+      { id: 'gemini-2.5-flash-image', label: 'Nano Banana' },
+      { id: 'gemini-nano-banana-3', label: 'Nano Banana 3', credits: 2 },
+    ]);
+
+    const picker = await openPicker(page, id);
+    await expect(picker).toHaveAttribute('data-value', 'gemini-nano-banana-3');
+  });
+
+  test('and on the first model listed where Google does not offer that one', async ({ page }) => {
+    const email = uniqueEmail('fallback');
+    await signUp(page, email);
+    const { id } = await seedStoryboard(email);
+    await googleLists(page, [{ id: 'gemini-2.5-flash-image', label: 'Nano Banana' }]);
+
+    const picker = await openPicker(page, id);
+    await expect(picker).toHaveAttribute('data-value', 'gemini-2.5-flash-image');
+    await expect(picker).not.toContainText('Not in Google’s current list');
+  });
+
   test('a newly released model can be picked and shows its price', async ({ page }) => {
     const email = uniqueEmail('new');
     await signUp(page, email);

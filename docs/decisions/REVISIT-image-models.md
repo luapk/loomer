@@ -32,3 +32,16 @@ By December 2026 the list was three models long. Google's deprecations page give
 
 - The reference limit for Nano Banana 3 is set to 6, the same as Pro. Google's guidance is up to 14. Whether more helps is a thing to try, not to assume.
 - Nothing warns when a frame fails because its model has gone. The picker now steers boards away from that; a render on a model that vanishes mid-run fails as any other render does.
+
+## 29 Dec 2026: the default moved to Nano Banana 3
+
+The default was left on the original Nano Banana when the live list went in,
+because changing it changes what a board costs. Paul has since made the call:
+Nano Banana 3 is the best model and is the default. Prices and the reasoning
+are in REVISIT-billing.md.
+
+One consequence for this file's rules: the page used to hand its starting
+model to `settleModel` as though the board had saved it, which was harmless
+while the default was a model every key lists. It now passes nothing for a
+board with no model of its own, so the default is taken only where Google
+offers it.

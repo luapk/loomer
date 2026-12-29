@@ -30,7 +30,11 @@ check('a replacement costs what its preview did', KNOWN_IMAGE_MODELS.every((m) =
 check('the default is known', knownImageModel(DEFAULT_IMAGE_MODEL) !== undefined);
 check('no interface text uses a long dash', KNOWN_IMAGE_MODELS.every((m) => !/[—–]/.test(m.label + m.description)));
 check('prices are read from the registry', imageCost('gemini-nano-banana-3') === creditsFor('gemini-nano-banana-3') && IMAGE_CREDIT_COST['gemini-2.5-flash-image'] === 1);
-check('an unpriced model is charged the top rate', imageCost('gemini-something-new-image') === 3 && imageCost(null) === 3);
+check('an unpriced model is charged the top rate', imageCost('gemini-something-new-image') === 4 && imageCost(null) === 4);
+check('the top rate is the dearest known model', Math.max(...KNOWN_IMAGE_MODELS.map((m) => m.credits)) === imageCost('gemini-something-new-image'));
+check('the default is the recommended model', knownImageModel(DEFAULT_IMAGE_MODEL)?.badge === 'Recommended' && DEFAULT_IMAGE_MODEL === 'gemini-nano-banana-3');
+check('only one model is recommended', KNOWN_IMAGE_MODELS.filter((m) => m.badge === 'Recommended').length === 1);
+check('Pro is 4 credits, released and preview alike', imageCost('gemini-3-pro-image') === 4 && imageCost('gemini-3-pro-image-preview') === 4);
 check('reference limits are read from the registry', referenceBudget('gemini-nano-banana-3') === referencesFor('gemini-nano-banana-3') && referenceBudget('gemini-3-pro-image') === 6);
 check('an unknown model carries four', referenceBudget('gemini-something-new-image') === 4);
 
@@ -56,7 +60,7 @@ check('a member is offered the known models Google lists, cheapest first',
 check('a model Google does not list is not offered', !member.some((m) => m.id === 'gemini-3-pro-image-preview'));
 check('an admin also sees a model released since', ids(admin).endsWith('gemini-nano-banana-4'), ids(admin));
 const fresh = admin.find((m) => m.id === 'gemini-nano-banana-4');
-check('it takes Google\'s name, the top price and a new mark', fresh?.label === 'Nano Banana 4' && fresh.credits === 3 && fresh.isNew === true);
+check('it takes Google\'s name, the top price and a new mark', fresh?.label === 'Nano Banana 4' && fresh.credits === 4 && fresh.isNew === true);
 check('a member never sees an untried model', member.every((m) => !m.isNew));
 
 const both = offeredModels([{ id: 'gemini-3-pro-image' }, { id: 'gemini-3-pro-image-preview' }], { admin: false });

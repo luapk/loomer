@@ -15,7 +15,11 @@ export interface KnownImageModel {
   /** Name shown in the picker. */
   label: string;
   description: string;
-  /** Credits charged per image. Roughly twice the API cost, as a whole number. */
+  /**
+   * Credits charged per image, as a whole number. Priced by what the model is
+   * worth to a board, never below about twice what Google charges for it. The
+   * sums are in docs/decisions/REVISIT-billing.md.
+   */
   credits: number;
   /** How many reference pictures a frame may carry on this model. */
   references: number;
@@ -50,37 +54,41 @@ export const KNOWN_IMAGE_MODELS: KnownImageModel[] = [
     replacedBy: 'gemini-3.1-flash-image',
   },
   {
-    // Priced between Flash and Pro until Google's rate is confirmed.
+    // Google's price list has it at $0.0336 a picture at the default size,
+    // less than the original Nano Banana, so 2 credits is a wide margin.
     id: 'gemini-nano-banana-3',
     label: 'Nano Banana 3',
-    description: 'Newest from Google',
+    description: 'Google\u2019s best and most precise yet',
+    badge: 'Recommended',
     credits: 2,
     references: 6,
   },
   {
     id: 'gemini-3-pro-image',
     label: 'Nano Banana Pro',
-    description: 'Highest fidelity, holds faces well',
-    badge: 'Top quality',
-    credits: 3,
+    description: 'Finest lettering and dense detail',
+    credits: 4,
     references: 6,
   },
   {
     id: 'gemini-3-pro-image-preview',
     label: 'Nano Banana Pro (preview)',
-    description: 'Highest fidelity, holds faces well',
-    badge: 'Top quality',
-    credits: 3,
+    description: 'Finest lettering and dense detail',
+    credits: 4,
     references: 6,
     replacedBy: 'gemini-3-pro-image',
   },
 ];
 
-/** What a board uses when none has been chosen. */
-export const DEFAULT_IMAGE_MODEL = 'gemini-2.5-flash-image';
+/**
+ * What a board uses when none has been chosen: the best model on offer, which
+ * is also the one that earns most per picture. Where Google does not list it
+ * for this key, settleModel falls to the first model that is listed.
+ */
+export const DEFAULT_IMAGE_MODEL = 'gemini-nano-banana-3';
 
 /** A model with no entry above is charged at the top rate. */
-export const UNKNOWN_MODEL_CREDITS = 3;
+export const UNKNOWN_MODEL_CREDITS = 4;
 
 /** A model with no entry above carries the brief's four reference pictures. */
 export const UNKNOWN_MODEL_REFERENCES = 4;

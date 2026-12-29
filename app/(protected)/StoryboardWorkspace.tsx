@@ -125,6 +125,10 @@ export function StoryboardWorkspace({ initialStoryboardId }: { initialStoryboard
   const [refMadeIn, setRefMadeIn] = useState<Record<string, string>>({});
   const [restyling, setRestyling] = useState(false);
   const [imageModel, setImageModel] = useState<string>(DEFAULT_IMAGE_MODEL);
+  // Whether the model came from the board or the user, or is only the default
+  // waiting to be checked against what Google offers.
+  const modelChosenRef = useRef(false);
+  const chooseImageModel = (id: string) => { modelChosenRef.current = true; setImageModel(id); };
   const [availableModels, setAvailableModels] = useState<ImageModel[]>([]);
   const [modelsLoading, setModelsLoading] = useState(false);
 
@@ -269,7 +273,9 @@ export function StoryboardWorkspace({ initialStoryboardId }: { initialStoryboard
         // A board saved on a preview Google has since replaced moves to the
         // replacement, and the move is saved: single-frame redos read the
         // model from the board, not from this page.
-        const settled = settleModel(imageModel, models);
+        // A board with no model of its own takes the default only if Google
+        // offers it; a model the board saved is kept either way.
+        const settled = settleModel(modelChosenRef.current ? imageModel : null, models);
         if (settled !== imageModel) {
           setImageModel(settled);
           if ('id' in state) {
@@ -387,7 +393,7 @@ export function StoryboardWorkspace({ initialStoryboardId }: { initialStoryboard
         // that arrives.
         const neverExisted = data.image_model === 'gemini-2.0-flash-preview-image-generation';
         if (data.image_model && !neverExisted && (knownImageModel(data.image_model) || looksLikeImageModel(data.image_model))) {
-          setImageModel(data.image_model);
+          chooseImageModel(data.image_model);
         }
 
         const refStillsData = data.reference_stills as ReferenceStills | null;
@@ -2238,7 +2244,7 @@ export function StoryboardWorkspace({ initialStoryboardId }: { initialStoryboard
               <ModelPicker
                 models={pickerModels(availableModels, imageModel)}
                 value={imageModel}
-                onChange={setImageModel}
+                onChange={chooseImageModel}
                 disabled={state.phase === 'generating_refs'}
               />
             )}

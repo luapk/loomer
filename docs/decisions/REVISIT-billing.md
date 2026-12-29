@@ -304,3 +304,39 @@ balance won't write what is left the page stops before spending, keeps the
 plan, and offers the packs; with automatic top-up on it leaves the server to
 top up instead. A script refused for want of the plan fee is kept across the
 trip to checkout.
+
+## Revisited 29 Dec 2026: model prices, and Nano Banana 3 as the default
+
+**Decisions (Paul, 29 Dec 2026):** raise Pro to 4 credits; Nano Banana 3 is
+the best model, so it is the one a board starts on.
+
+| Model | Google, a picture | Credits | Charged (at 6.25p a credit) | Kept a picture |
+|---|---|---|---|---|
+| Nano Banana | $0.039 | 1 | $0.079 | $0.040 |
+| Nano Banana 2 | $0.067 | 2 | $0.158 | $0.091 |
+| **Nano Banana 3** | **$0.0336** | **2** | **$0.158** | **$0.124** |
+| Nano Banana Pro | $0.134 | 4 (was 3) | $0.315 | $0.181 |
+
+Charged figures use the £25 pack and $1.26 to the pound, before Stripe's fee.
+
+- **Nano Banana 3's price was a placeholder of 2 credits and stays at 2.**
+  Google's rate is $0.0336 at the default 1K size ($30 per million output
+  tokens, 1,120 tokens a picture), which is below the original Nano Banana.
+  Source: search summaries of Google's pricing page and four third-party
+  listings that agree with it. **Google's page itself could not be opened from
+  the build environment**, so check it once by hand. Loomer never sets an
+  image size, so it gets the 1K default; asking for 2K would cost $0.0504.
+- **It is the default** (`DEFAULT_IMAGE_MODEL`), marked "Recommended". Google
+  calls it its best and most precise image model, and it keeps three times
+  what the old default did per picture. The original Nano Banana stays as the
+  1-credit draft tier; Google lists it for shutdown no earlier than 15 March
+  2027.
+- **Pro at 4** keeps about 18 cents a picture, up from about 10. It is now
+  described by what Google still positions it for, lettering and dense detail,
+  and no longer carries a mark: with Nano Banana 3 better for most boards at
+  half the price, Pro is a specialist choice, not the upsell.
+- **An unlisted model** is charged the top rate, now 4.
+
+A board that already saved a model keeps it and its price. A board with no
+model of its own takes the new default, and only where Google lists it for
+this key; otherwise it starts on the first model listed, as before.

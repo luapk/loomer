@@ -64,7 +64,7 @@ test.describe('cost before a render', () => {
     await page.getByRole('tab', { name: /Elements/ }).click();
 
     const cost = page.getByTestId('render-cost');
-    await expect(cost).toContainText('3 frames on Nano Banana: 3 credits.');
+    await expect(cost).toContainText('3 frames on Nano Banana 3: 6 credits.');
     await expect(cost).toContainText('You have 30.');
     await expect(cost).toHaveAttribute('data-short', 'false');
     await expect(page.getByTestId('render-cost-top-up')).toHaveCount(0);
@@ -78,7 +78,7 @@ test.describe('cost before a render', () => {
     await page.getByRole('tab', { name: /Elements/ }).click();
 
     await expect(page.getByTestId('look-panel')).toHaveAttribute('data-open', 'false');
-    await expect(page.getByTestId('render-cost')).toContainText('2 frames on Nano Banana: 2 credits.');
+    await expect(page.getByTestId('render-cost')).toContainText('2 frames on Nano Banana 3: 4 credits.');
   });
 
   test('the price follows the model, and the picker says what a board costs on each', async ({ page }) => {
@@ -91,13 +91,16 @@ test.describe('cost before a render', () => {
     await page.getByTestId('image-model').click();
     const pro = page.getByTestId('image-model-option-gemini-3-pro-image');
     await pro.hover();
-    await expect(pro).toContainText('Top quality');
+    // The best model carries the mark, and a new board starts on it.
+    await expect(page.getByTestId('image-model-option-gemini-nano-banana-3')).toContainText('Recommended');
+    await expect(pro).not.toContainText('Recommended');
+    await expect(pro).toContainText('4 credits');
     const footer = page.getByTestId('image-model-footer');
-    await expect(footer).toContainText('about 122 for a 24-frame board');
+    await expect(footer).toContainText('about 162 for a 24-frame board');
     await expect(footer).toContainText('Holds 6 references a frame, 2 more than Nano Banana');
     await pro.click();
 
-    await expect(page.getByTestId('render-cost')).toContainText('3 frames on Nano Banana Pro: 9 credits.');
+    await expect(page.getByTestId('render-cost')).toContainText('3 frames on Nano Banana Pro: 12 credits.');
   });
 
   test('short of credits, the board offers the pack that covers it', async ({ page }) => {
@@ -113,7 +116,7 @@ test.describe('cost before a render', () => {
     await expect(cost).toContainText('You have 1.');
     await page.getByTestId('render-cost-top-up').click();
 
-    await expect(page.getByTestId('workspace-notice')).toContainText('This needs 3 credits and you have 1.');
+    await expect(page.getByTestId('workspace-notice')).toContainText('This needs 6 credits and you have 1.');
     const packs = page.getByTestId('top-up-packs');
     await expect(packs).toBeVisible();
     await expect(page.getByTestId('pack-small')).toHaveAttribute('data-picked', 'true');
@@ -134,7 +137,7 @@ test.describe('cost before a render', () => {
     await page.getByTestId('render-board').click();
 
     // The first call to a route in a fresh dev server compiles it, which is slow.
-    await expect(page.getByTestId('workspace-notice')).toContainText('Not enough credits. This needs 3 and you have 0.', { timeout: 25_000 });
+    await expect(page.getByTestId('workspace-notice')).toContainText('Not enough credits. This needs 6 and you have 0.', { timeout: 25_000 });
     await expect(page.getByTestId('pack-small')).toHaveAttribute('data-picked', 'true');
     expect(await balanceOf(email)).toBe(0);
   });
@@ -200,7 +203,7 @@ test.describe('the billing page', () => {
 
     await expect(page.getByTestId('balance-boards')).toContainText('Not enough for a full board. A typical one uses about 42.');
     await expect(page.getByTestId('price-gemini-2.5-flash-image')).toContainText('about 42 a board');
-    await expect(page.getByTestId('price-gemini-3-pro-image')).toContainText('about 122 a board');
+    await expect(page.getByTestId('price-gemini-3-pro-image')).toContainText('about 162 a board');
 
     await setBalance(email, 100);
     await page.reload();
