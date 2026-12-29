@@ -381,3 +381,22 @@ confirming the email before the credits are granted.
 The billing page and the packs quote boards on the default model and name it.
 The earlier line in this file, "Signup bonus: 30 credits, enough for one small
 board", is superseded by this section.
+
+## 29 Dec 2026: a board is read by one request at a time
+
+Found while testing the writing charge: one board was charged for reading its
+script three times. Reloading the page, or opening the board in a second tab,
+while it is being written makes the page pick the board up again, and both
+runs then ask for the read. The shot-writing route already refuses a second
+writer for the same scene; the read had no such guard and each request paid.
+
+`Storyboard.parse_started_at` is now a claim on the read. The request that
+takes it reads and pays; any other request for that board waits for the result
+and is sent it, uncharged. The claim is cleared when the read ends and ignored
+once it is older than the longest a request can run, so a read that was killed
+cannot lock a board.
+
+Not covered: two tabs that read the same board one after the other, the first
+finishing before the second starts, each pay the 2 credits. Telling that apart
+from "Rebuild the shot list", which re-reads the same script on purpose, needs
+the page to say which it is asking for.

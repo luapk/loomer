@@ -9,6 +9,56 @@ import { requireSession, assertStoryboardAccess } from '@/src/lib/auth';
 import { debit, refund, PARSE_CREDIT_COST, InsufficientCreditsError, insufficientPayload } from '@/src/lib/credits';
 import { parseStoryboard } from '@/src/pipeline/02-parse';
 
+/**
+ * How long a read's claim on a board is believed. A read that was killed
+ * never clears its claim, so it has to lapse: a little longer than the
+ * longest a request can run.
+ */
+const READ_CLAIM_MS = (maxDuration + 60) * 1000;
+
+/**
+ * Answers a request for a board that is already being read: waits for that
+ * read and reports its result, without reading or charging again. The same
+ * board asked for twice, by a second tab or a page that reloaded mid-write,
+ * used to be read and charged for twice.
+ */
+function followRead(id: string): Response {
+  const encoder = new TextEncoder();
+  const readable = new ReadableStream({
+    async start(controller) {
+      const write = (text: string) => { try { controller.enqueue(encoder.encode(text)); } catch { /* client gone */ } };
+      const send = (obj: Record<string, unknown>) => write(`data: ${JSON.stringify(obj)}\n\n`);
+      const deadline = Date.now() + READ_CLAIM_MS;
+      let beats = 0;
+      try {
+        while (Date.now() < deadline) {
+          await new Promise((resolve) => setTimeout(resolve, 1000));
+          if (++beats % 10 === 0) write(': heartbeat\n\n');
+          const board = await getDb().storyboard.findUnique({
+            where: { id },
+            select: { parse_started_at: true, parsed_json: true, status: true },
+          });
+          if (!board) break;
+          if (board.parse_started_at && Date.now() - board.parse_started_at.getTime() < READ_CLAIM_MS) continue;
+          if (board.parsed_json && board.status !== 'FAILED') {
+            send({ type: 'done', id, storyboard: board.parsed_json, warnings: [] });
+            return;
+          }
+          break;
+        }
+        send({ type: 'error', message: 'Parse failed' });
+      } catch (err) {
+        send({ type: 'error', message: `Parse failed: ${err instanceof Error ? err.message : String(err)}` });
+      } finally {
+        controller.close();
+      }
+    },
+  });
+  return new Response(readable, {
+    headers: { 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-cache', 'Connection': 'keep-alive' },
+  });
+}
+
 export async function POST(
   _request: NextRequest,
   { params }: { params: Promise<{ id: string }> },
@@ -35,6 +85,25 @@ export async function POST(
     );
   }
 
+  // One read of a board at a time. Whoever takes the claim reads and pays;
+  // anyone else waits for that read's result.
+  const claimedAt = new Date();
+  const claim = await getDb().storyboard.updateMany({
+    where: {
+      id,
+      OR: [
+        { parse_started_at: null },
+        { parse_started_at: { lt: new Date(claimedAt.getTime() - READ_CLAIM_MS) } },
+      ],
+    },
+    data: { parse_started_at: claimedAt },
+  });
+  if (claim.count === 0) return followRead(id);
+  const releaseClaim = () =>
+    getDb().storyboard
+      .updateMany({ where: { id, parse_started_at: claimedAt }, data: { parse_started_at: null } })
+      .catch(() => { /* it lapses by age */ });
+
   let chargedCredits = 0;
   try {
     chargedCredits = await debit(getDb(), auth, PARSE_CREDIT_COST, {
@@ -42,6 +111,7 @@ export async function POST(
       note: 'Script parse',
     });
   } catch (err) {
+    await releaseClaim();
     if (err instanceof InsufficientCreditsError) {
       return NextResponse.json(insufficientPayload(err), { status: 402 });
     }
@@ -141,6 +211,7 @@ export async function POST(
         send({ type: 'error', message: `Parse failed: ${message}` });
       } finally {
         clearInterval(heartbeat);
+        await releaseClaim();
         controller.close();
       }
     },

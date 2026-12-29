@@ -109,6 +109,9 @@ model Storyboard {
   writing_plan      String?          @db.Text
   // Token usage and timings for the writing requests, for diagnosing latency.
   writing_meta      Json?
+  // Set while a read (parse) of this board is running, so a second request
+  // for the same board waits for it. A crashed read's claim lapses by age.
+  parse_started_at  DateTime?
   created_at        DateTime         @default(now())
   updated_at      DateTime         @updatedAt
 
