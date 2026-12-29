@@ -1,5 +1,13 @@
 import type { Config } from 'tailwindcss';
 
+/**
+ * A colour scale that reads its values from CSS variables (app/globals.css),
+ * so every existing colour class follows the theme without a `dark:` twin.
+ */
+const STEPS = [50, 100, 200, 300, 400, 500, 600, 700, 800, 900, 950] as const;
+const themed = (name: string): Record<string, string> =>
+  Object.fromEntries(STEPS.map((step) => [step, `rgb(var(--c-${name}-${step}) / <alpha-value>)`]));
+
 const config: Config = {
   content: [
     './app/**/*.{ts,tsx}',
@@ -23,6 +31,16 @@ const config: Config = {
       colors: {
         // A hairline between things. A token, so each theme sets its own.
         line: 'var(--line)',
+        // `white` is a surface and `black` is ink: both follow the theme.
+        white: 'rgb(var(--c-white) / <alpha-value>)',
+        black: 'rgb(var(--c-black) / <alpha-value>)',
+        // The literal ones, for text and scrims that sit over a picture.
+        snow: '#ffffff',
+        night: '#000000',
+        stone: themed('stone'),
+        amber: themed('amber'),
+        red: themed('red'),
+        emerald: themed('emerald'),
         cream: {
           50: '#fdf9f3',
           100: '#faf3e7',

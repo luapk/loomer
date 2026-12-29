@@ -559,7 +559,7 @@ export function Animatic({
       {/* Player card */}
       <div className="glass rounded-card overflow-hidden">
         {/* Frame area */}
-        <div className="relative w-full aspect-video bg-stone-900 select-none">
+        <div className="relative w-full aspect-video bg-[#1c1917] select-none">
           {frameUrl ? (
             // The player stays 16:9; the frame sits inside it at the board's
             // own shape, letterboxed or pillarboxed as a projector would.
@@ -631,7 +631,7 @@ export function Animatic({
             <div
               className="absolute inset-x-0 bottom-6 px-8 flex justify-center pointer-events-none"
             >
-              <div className="bg-black/70 rounded-lg px-4 py-2 max-w-2xl">
+              <div className="bg-night/70 rounded-lg px-4 py-2 max-w-2xl">
                 <p
                   style={{ fontSize: 16, fontWeight: 600, lineHeight: 1.4, color: '#ffffff' }}
                   className="text-center"
@@ -643,10 +643,10 @@ export function Animatic({
           )}
 
           {/* Shot counter — top-right corner */}
-          <div className="absolute top-3 right-3 bg-black/65 backdrop-blur-sm rounded-chip px-3 py-1.5">
+          <div className="absolute top-3 right-3 bg-night/65 backdrop-blur-sm rounded-chip px-3 py-1.5">
             <span
               style={{ fontSize: 12, fontWeight: 700, letterSpacing: '-0.005em', fontVariantNumeric: 'tabular-nums' }}
-              className="text-white"
+              className="text-snow"
             >
               {pad2(currentIndex + 1)} / {pad2(totalShots)}
             </span>

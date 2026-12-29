@@ -2940,24 +2940,24 @@ export function StoryboardWorkspace({ initialStoryboardId }: { initialStoryboard
                   )}
                   {/* Version history nav — shown when there are older renders */}
                   {hasHistory && frame?.status === 'done' && (
-                    <div className="absolute bottom-3 left-3 flex items-center gap-1 bg-black/75 backdrop-blur-sm rounded-key-sm px-2 h-7">
+                    <div className="absolute bottom-3 left-3 flex items-center gap-1 bg-night/75 backdrop-blur-sm rounded-key-sm px-2 h-7">
                       <button
                         type="button"
                         onClick={() => setShotHistoryIndex((prev) => ({ ...prev, [n]: Math.min((prev[n] ?? 0) + 1, allUrls.length - 1) }))}
                         disabled={(shotHistoryIndex[n] ?? 0) >= allUrls.length - 1}
-                        className="text-white disabled:opacity-30 hover:text-stone-200 transition-colors"
+                        className="text-snow disabled:opacity-30 hover:text-snow/70 transition-colors"
                         title="Older version"
                       >
                         <ChevronLeft className="h-3.5 w-3.5" />
                       </button>
-                      <span className="num text-white text-xs font-bold px-0.5">
+                      <span className="num text-snow text-xs font-bold px-0.5">
                         {histIdx === 0 ? 'Latest' : `${histIdx} back`}
                       </span>
                       <button
                         type="button"
                         onClick={() => setShotHistoryIndex((prev) => ({ ...prev, [n]: Math.max((prev[n] ?? 0) - 1, 0) }))}
                         disabled={(shotHistoryIndex[n] ?? 0) === 0}
-                        className="text-white disabled:opacity-30 hover:text-stone-200 transition-colors"
+                        className="text-snow disabled:opacity-30 hover:text-snow/70 transition-colors"
                         title="Newer version"
                       >
                         <ChevronRightIcon className="h-3.5 w-3.5" />
@@ -3293,7 +3293,7 @@ export function StoryboardWorkspace({ initialStoryboardId }: { initialStoryboard
       {/* How It Works modal */}
       {showHowItWorks && (
         <div
-          className="fixed inset-0 z-50 flex items-center justify-center p-6 bg-black/50 backdrop-blur-sm animate-fade"
+          className="fixed inset-0 z-50 flex items-center justify-center p-6 bg-night/55 backdrop-blur-sm animate-fade"
           onClick={() => setShowHowItWorks(false)}
         >
           <div

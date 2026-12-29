@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
 import { Menu, X, FilmIcon, HelpCircle, CreditCard, Palette, LogOut } from 'lucide-react';
+import { THEME_CHOICES, followDevice, readThemeChoice, saveThemeChoice, type ThemeChoice } from '@/src/lib/theme';
 
 const ITEMS = [
   { href: '/list', label: 'Projects', icon: FilmIcon },
@@ -17,6 +18,23 @@ export function NavMenu({ email, isAdmin }: { email: string; isAdmin: boolean })
   const [balance, setBalance] = useState<number | null>(null);
   const panelRef = useRef<HTMLDivElement>(null);
   const router = useRouter();
+
+  // Light, dark, or follow the device. Read after mount: the server cannot
+  // know what this browser has stored, and the page itself is already themed
+  // by the boot script in <head>.
+  const [theme, setTheme] = useState<ThemeChoice | null>(null);
+  const themeRef = useRef<ThemeChoice>('system');
+  useEffect(() => {
+    const stored = readThemeChoice();
+    themeRef.current = stored;
+    setTheme(stored);
+    return followDevice(() => themeRef.current);
+  }, []);
+  function chooseTheme(choice: ThemeChoice) {
+    themeRef.current = choice;
+    setTheme(choice);
+    saveThemeChoice(choice);
+  }
 
   // Balance is fetched when the menu opens, so it's current each time rather
   // than stale from page load.
@@ -83,6 +101,25 @@ export function NavMenu({ email, isAdmin }: { email: string; isAdmin: boolean })
               </Link>
             ))}
           </nav>
+
+          <div className="border-t border-line px-4 py-3">
+            <p className="eyebrow mb-2" id="theme-label">Appearance</p>
+            <div className="seg flex" role="radiogroup" aria-labelledby="theme-label" data-testid="theme-switch">
+              {THEME_CHOICES.map(({ value, label }) => (
+                <button
+                  key={value}
+                  type="button"
+                  role="radio"
+                  aria-checked={theme === value}
+                  onClick={() => chooseTheme(value)}
+                  data-testid={`theme-${value}`}
+                  className="seg-item h-8 flex-1 text-[13px] font-bold"
+                >
+                  {label}
+                </button>
+              ))}
+            </div>
+          </div>
 
           <div className="border-t border-line py-1">
             <button

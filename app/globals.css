@@ -57,6 +57,61 @@
     --shadow-ink-hover: inset 0 1px 0 rgba(255, 255, 255, 0.22), inset 0 -3px 0 rgba(255, 255, 255, 0.08), 0 18px 28px -12px rgba(0, 0, 0, 0.55);
     --shadow-well: inset 0 2px 3px rgba(40, 35, 25, 0.08);
 
+    --flat-edge: transparent;
+
+    /*
+     * The palette Tailwind's colour classes read (tailwind.config.ts), as
+     * channels so opacity modifiers still work. `white` is a surface and
+     * `black` is ink, so both follow the theme; `snow` and `night` in the
+     * config are the literal ones, for text and scrims over pictures.
+     */
+    --c-white: 255 255 255;
+    --c-black: 0 0 0;
+    --c-stone-50: 247 246 243;
+    --c-stone-100: 241 239 235;
+    --c-stone-200: 228 225 219;
+    --c-stone-300: 214 210 203;
+    --c-stone-400: 148 142 136;
+    --c-stone-500: 107 101 95;
+    --c-stone-600: 85 82 76;
+    --c-stone-700: 64 61 56;
+    --c-stone-800: 42 40 36;
+    --c-stone-900: 26 24 22;
+    --c-stone-950: 12 12 12;
+    --c-amber-50: 255 251 235;
+    --c-amber-100: 254 243 199;
+    --c-amber-200: 253 230 138;
+    --c-amber-300: 252 211 77;
+    --c-amber-400: 251 191 36;
+    --c-amber-500: 245 158 11;
+    --c-amber-600: 217 119 6;
+    --c-amber-700: 180 83 9;
+    --c-amber-800: 146 64 14;
+    --c-amber-900: 120 53 15;
+    --c-amber-950: 69 26 3;
+    --c-red-50: 254 242 242;
+    --c-red-100: 254 226 226;
+    --c-red-200: 254 202 202;
+    --c-red-300: 252 165 165;
+    --c-red-400: 248 113 113;
+    --c-red-500: 239 68 68;
+    --c-red-600: 220 38 38;
+    --c-red-700: 185 28 28;
+    --c-red-800: 153 27 27;
+    --c-red-900: 127 29 29;
+    --c-red-950: 69 10 10;
+    --c-emerald-50: 236 253 245;
+    --c-emerald-100: 209 250 229;
+    --c-emerald-200: 167 243 208;
+    --c-emerald-300: 110 231 183;
+    --c-emerald-400: 52 211 153;
+    --c-emerald-500: 16 185 129;
+    --c-emerald-600: 5 150 105;
+    --c-emerald-700: 4 120 87;
+    --c-emerald-800: 6 95 70;
+    --c-emerald-900: 6 78 59;
+    --c-emerald-950: 2 44 34;
+
     --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
     --ease-spring: cubic-bezier(0.34, 1.4, 0.64, 1);
   }
@@ -185,7 +240,7 @@
   :is(.key, .key-ink, .key-well):disabled,
   :is(.key, .key-ink, .key-well)[aria-disabled='true'] {
     background: var(--flat);
-    border-color: transparent;
+    border-color: var(--flat-edge);
     color: var(--flat-ink);
     box-shadow: none;
     transform: none;
@@ -448,6 +503,235 @@
     inset: 0;
     background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.35), transparent);
     animation: sheen 1.8s ease-in-out infinite;
+  }
+}
+
+/*
+ * Viewfinder: the dark theme. Dark first, like the monitor on set. No bevels:
+ * depth becomes outline, the chosen thing is solid white, figures are set in
+ * mono, and one red light marks the action that rolls. `data-theme` is set on
+ * <html> before first paint (src/lib/theme.ts).
+ */
+@layer base {
+  [data-theme='dark'] {
+    color-scheme: dark;
+
+    --ink: #ffffff;
+    --ink-soft: #ededed;
+    --ink-mid: #d0d0d0;
+    --ink-low: #b8b8b8;
+    --ink-dim: #a8a8a8;
+    --ink-ghost: #5a5a5a;
+    --paper: #1c1c1c;
+    --paper-warm: #101010;
+    --canvas: #0b0b0b;
+    --panel: #141414;
+    --panel-edge: #2c2c2c;
+    --well: transparent;
+    --well-edge: #2c2c2c;
+    --flat: transparent;
+    --flat-ink: #7a7a7a;
+    --flat-edge: #2c2c2c;
+    --line: #2c2c2c;
+    --disc-soft: transparent;
+
+    --key-ink: #ffffff;
+    --key-ink-hover: #e3e3e3;
+    --on-key-ink: #0b0b0b;
+    --key-edge: #5a5a5a;
+    --key-edge-hover: #ffffff;
+
+    --r-panel: 20px;
+    --r-card: 14px;
+    --r-key: 12px;
+    --r-key-sm: 9px;
+    --r-chip: 6px;
+    --r-disc: 0.5em;
+
+    --shadow-panel: none;
+    --shadow-key: none;
+    --shadow-key-hover: none;
+    --shadow-key-down: none;
+    --shadow-ink: none;
+    --shadow-ink-hover: none;
+    --shadow-well: none;
+    --shadow-lift: 0 0 0 1px #5a5a5a;
+
+    --c-white: 28 28 28;
+    --c-black: 255 255 255;
+    --c-stone-50: 24 24 24;
+    --c-stone-100: 34 34 34;
+    --c-stone-200: 44 44 44;
+    --c-stone-300: 74 74 74;
+    --c-stone-400: 122 122 122;
+    --c-stone-500: 168 168 168;
+    --c-stone-600: 184 184 184;
+    --c-stone-700: 208 208 208;
+    --c-stone-800: 221 221 221;
+    --c-stone-900: 237 237 237;
+    --c-stone-950: 255 255 255;
+    --c-amber-50: 69 26 3;
+    --c-amber-100: 120 53 15;
+    --c-amber-200: 146 64 14;
+    --c-amber-300: 180 83 9;
+    --c-amber-400: 217 119 6;
+    --c-amber-500: 245 158 11;
+    --c-amber-600: 251 191 36;
+    --c-amber-700: 252 211 77;
+    --c-amber-800: 253 230 138;
+    --c-amber-900: 254 243 199;
+    --c-amber-950: 255 251 235;
+    --c-red-50: 69 10 10;
+    --c-red-100: 127 29 29;
+    --c-red-200: 153 27 27;
+    --c-red-300: 185 28 28;
+    --c-red-400: 220 38 38;
+    --c-red-500: 239 68 68;
+    --c-red-600: 248 113 113;
+    --c-red-700: 252 165 165;
+    --c-red-800: 254 202 202;
+    --c-red-900: 254 226 226;
+    --c-red-950: 254 242 242;
+    --c-emerald-50: 2 44 34;
+    --c-emerald-100: 6 78 59;
+    --c-emerald-200: 6 95 70;
+    --c-emerald-300: 4 120 87;
+    --c-emerald-400: 5 150 105;
+    --c-emerald-500: 16 185 129;
+    --c-emerald-600: 52 211 153;
+    --c-emerald-700: 110 231 183;
+    --c-emerald-800: 167 243 208;
+    --c-emerald-900: 209 250 229;
+    --c-emerald-950: 236 253 245;
+  }
+}
+
+@layer components {
+  [data-theme='dark'] .key {
+    background: transparent;
+  }
+  [data-theme='dark'] :is(button, a, label, summary):is(.key, .key-ink):is(:hover, :active) {
+    transform: none;
+  }
+  [data-theme='dark'] .key-well {
+    border-color: transparent;
+    color: var(--ink-mid);
+  }
+  [data-theme='dark'] :is(button, a, label, summary).key-well:hover {
+    background: rgba(255, 255, 255, 0.07);
+    border-color: transparent;
+    color: var(--ink);
+  }
+  [data-theme='dark'] .tile {
+    border-color: var(--line);
+  }
+
+  /* The red light: on the action that rolls, in place of the arrow tile. */
+  [data-theme='dark'] .key-go::after {
+    content: none;
+  }
+  [data-theme='dark'] .key-go::before {
+    content: '';
+    flex-shrink: 0;
+    width: 0.65em;
+    height: 0.65em;
+    margin-right: 0.2em;
+    border-radius: 9999px;
+    background: #e5271c;
+    box-shadow: 0 0 0 0.26em rgba(229, 39, 28, 0.18);
+  }
+  [data-theme='dark'] .key-go:disabled::before {
+    background: #7a7a7a;
+    box-shadow: none;
+  }
+
+  /* The stages become a line of words with the current one underlined. */
+  [data-theme='dark'] .stage-nav {
+    display: flex;
+    gap: 1.75rem;
+    border-bottom: 1px solid var(--line);
+  }
+  [data-theme='dark'] .stage-tab {
+    flex-direction: row;
+    align-items: center;
+    gap: 0.5rem;
+    height: 3.125rem;
+    margin-bottom: -1px;
+    padding: 0 0.125rem;
+    border: 0;
+    border-bottom: 2px solid transparent;
+    border-radius: 0;
+    background: transparent;
+    box-shadow: none;
+    color: var(--ink-dim);
+    font-weight: 700;
+    letter-spacing: 0.01em;
+  }
+  [data-theme='dark'] .stage-tab:hover {
+    color: var(--ink);
+  }
+  [data-theme='dark'] .stage-tab[aria-selected='true'] {
+    background: transparent;
+    border-bottom-color: var(--ink);
+    color: var(--ink);
+  }
+  [data-theme='dark'] .stage-tab[aria-disabled='true'] {
+    background: transparent;
+    color: var(--ink-ghost);
+  }
+  [data-theme='dark'] .stage-top {
+    order: 2;
+  }
+  [data-theme='dark'] .stage-num {
+    display: none;
+  }
+  [data-theme='dark'] .stage-done {
+    color: var(--ink);
+  }
+
+  [data-theme='dark'] .site-logo {
+    filter: brightness(1.04) invert(1);
+    mix-blend-mode: screen;
+  }
+  [data-theme='dark'] .menu-sheet {
+    box-shadow: 0 28px 56px -20px rgba(0, 0, 0, 0.9);
+  }
+
+  [data-theme='dark'] .pick {
+    border-radius: 9999px;
+    box-shadow: inset 0 0 0 1.5px #6a6a6a;
+  }
+  [data-theme='dark'] .pick-on {
+    box-shadow: none;
+  }
+  [data-theme='dark'] .seg {
+    border-color: var(--line);
+  }
+  [data-theme='dark'] .seg-item:is([aria-selected='true'], [aria-pressed='true'], [aria-checked='true'], [data-on='true']) {
+    background: var(--key-ink);
+    border-color: var(--key-ink);
+    color: var(--on-key-ink);
+  }
+}
+
+@layer utilities {
+  /* Figures in mono, in an outlined box: the viewfinder's readout. */
+  [data-theme='dark'] .disc {
+    font-family: var(--font-mono), ui-monospace, monospace;
+    font-weight: 700;
+    letter-spacing: 0;
+  }
+  [data-theme='dark'] .disc-ring {
+    box-shadow: inset 0 0 0 1px #4a4a4a;
+    color: var(--ink-mid);
+    font-weight: 500;
+  }
+  [data-theme='dark'] .disc-soft {
+    box-shadow: inset 0 0 0 1px #3a3a3a;
+    font-weight: 500;
+  }
+  [data-theme='dark'] .disc-done {
+    box-shadow: none;
   }
 }
 

@@ -181,8 +181,8 @@ export function TopUpPacks({
               data-picked={picked}
               className={`group relative rounded-panel bg-white text-left transition-all duration-200 disabled:cursor-not-allowed disabled:opacity-50 enabled:hover:-translate-y-0.5 enabled:active:translate-y-0 ${compact ? 'p-4' : 'p-5'} ${
                 picked
-                  ? 'shadow-[inset_0_0_0_2px_#0b0b0c,0_18px_40px_-28px_rgba(11,11,12,0.5)]'
-                  : 'shadow-[inset_0_0_0_1px_rgba(11,11,12,0.1)] enabled:hover:shadow-[inset_0_0_0_1px_rgba(11,11,12,0.3)]'
+                  ? 'shadow-[inset_0_0_0_2px_var(--ink)]'
+                  : 'shadow-[inset_0_0_0_1px_var(--line)] enabled:hover:shadow-[inset_0_0_0_1px_var(--ink-ghost)]'
               }`}
             >
               <span className="flex h-5 items-center justify-between gap-2">

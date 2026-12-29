@@ -2,6 +2,7 @@ import type { Metadata } from 'next';
 import Image from 'next/image';
 import { Manrope, Instrument_Serif, JetBrains_Mono } from 'next/font/google';
 import './globals.css';
+import { THEME_BOOT_SCRIPT } from '@/src/lib/theme';
 
 // Self-hosted at build time: no request to a font host from the browser, and
 // no flash of a fallback face while a stylesheet import resolves.
@@ -22,7 +23,12 @@ export const metadata: Metadata = {
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
-    <html lang="en" className={`${sans.variable} ${serif.variable} ${mono.variable}`}>
+    // The boot script sets data-theme on <html> before React hydrates, so the
+    // attribute differs from the server's markup by design.
+    <html lang="en" className={`${sans.variable} ${serif.variable} ${mono.variable}`} suppressHydrationWarning>
+      <head>
+        <script dangerouslySetInnerHTML={{ __html: THEME_BOOT_SCRIPT }} />
+      </head>
       <body className="min-h-screen">
         <div className="min-h-screen flex flex-col">
           <header className="site-header sticky top-0 z-10 px-4 sm:px-6 py-3">
