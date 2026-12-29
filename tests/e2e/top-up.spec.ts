@@ -65,7 +65,7 @@ test.describe('cost before a render', () => {
 
     const cost = page.getByTestId('render-cost');
     await expect(cost).toContainText('3 frames on Nano Banana 3: 6 credits.');
-    await expect(cost).toContainText('You have 30.');
+    await expect(cost).toContainText('You have 70.');
     await expect(cost).toHaveAttribute('data-short', 'false');
     await expect(page.getByTestId('render-cost-top-up')).toHaveCount(0);
   });
@@ -96,7 +96,7 @@ test.describe('cost before a render', () => {
     await expect(pro).not.toContainText('Recommended');
     await expect(pro).toContainText('4 credits');
     const footer = page.getByTestId('image-model-footer');
-    await expect(footer).toContainText('about 162 for a 24-frame board');
+    await expect(footer).toContainText('about 112 for a 30-second board, writing included');
     await expect(footer).toContainText('Holds 6 references a frame, 2 more than Nano Banana');
     await pro.click();
 
@@ -150,7 +150,7 @@ test.describe('cost before a render', () => {
     // What the pack button notes on the way out to Stripe.
     await page.addInitScript(() => {
       if (!window.sessionStorage.getItem('seeded')) {
-        window.sessionStorage.setItem('loomer:balance-before-purchase', '30');
+        window.sessionStorage.setItem('loomer:balance-before-purchase', '70');
         window.sessionStorage.setItem('seeded', '1');
       }
     });
@@ -167,7 +167,7 @@ test.describe('cost before a render', () => {
 
     await expect(notice).toContainText('Credits added. Carry on where you left off.');
     await page.getByRole('tab', { name: /Elements/ }).click();
-    await expect(page.getByTestId('render-cost')).toContainText('You have 180.');
+    await expect(page.getByTestId('render-cost')).toContainText('You have 220.');
   });
 
   test('a cancelled checkout says nothing was charged', async ({ page }) => {
@@ -176,7 +176,7 @@ test.describe('cost before a render', () => {
     const id = await seedBoard(email);
     await page.goto(`/storyboard/${id}?purchase=cancelled`);
     await expect(page.getByTestId('workspace-notice')).toContainText('Checkout cancelled. Nothing was charged.');
-    expect(await balanceOf(email)).toBe(30);
+    expect(await balanceOf(email)).toBe(70);
   });
 });
 
@@ -187,13 +187,13 @@ test.describe('the billing page', () => {
     await page.goto('/billing');
 
     await expect(page.getByTestId('pack-small')).toContainText('Starter');
-    await expect(page.getByTestId('pack-small')).toContainText('About 3 boards');
+    await expect(page.getByTestId('pack-small')).toContainText('About 2 boards');
     const medium = page.getByTestId('pack-medium');
     await expect(medium).toHaveAttribute('data-picked', 'true');
     await expect(medium).toContainText('25 credits free');
-    await expect(medium).toContainText('About 9 boards');
+    await expect(medium).toContainText('About 6 boards');
     await expect(page.getByTestId('pack-large')).toContainText('100 credits free');
-    await expect(page.getByTestId('pack-large')).toContainText('About 20 boards');
+    await expect(page.getByTestId('pack-large')).toContainText('About 13 boards');
   });
 
   test('the balance is put in boards, and each model in what a board costs', async ({ page }) => {
@@ -201,13 +201,20 @@ test.describe('the billing page', () => {
     await signUp(page, email);
     await page.goto('/billing');
 
-    await expect(page.getByTestId('balance-boards')).toContainText('Not enough for a full board. A typical one uses about 42.');
-    await expect(page.getByTestId('price-gemini-2.5-flash-image')).toContainText('about 42 a board');
-    await expect(page.getByTestId('price-gemini-3-pro-image')).toContainText('about 162 a board');
+    // The welcome credits are one 30-second board on the model a board starts on.
+    await expect(page.getByTestId('balance-boards')).toContainText('Enough for about 1 board on Nano Banana 3.');
+    await expect(page.getByTestId('price-gemini-2.5-flash-image')).toContainText('about 40 a board');
+    await expect(page.getByTestId('price-gemini-nano-banana-3')).toContainText('about 64 a board');
+    await expect(page.getByTestId('price-gemini-3-pro-image')).toContainText('about 112 a board');
+    await expect(page.getByText('A board here means a 30-second film: 12 frames and 6 characters')).toBeVisible();
 
-    await setBalance(email, 100);
+    await setBalance(email, 20);
     await page.reload();
-    await expect(page.getByTestId('balance-boards')).toContainText('Enough for about 2 boards on Nano Banana.');
+    await expect(page.getByTestId('balance-boards')).toContainText('Not enough for a full board. A 30-second one uses about 64.');
+
+    await setBalance(email, 200);
+    await page.reload();
+    await expect(page.getByTestId('balance-boards')).toContainText('Enough for about 3 boards on Nano Banana 3.');
   });
 
   test('back from checkout, the page waits for the credits and redraws', async ({ page }) => {
@@ -216,7 +223,7 @@ test.describe('the billing page', () => {
     const user = await db().user.findUnique({ where: { email }, select: { id: true } });
     await page.addInitScript(() => {
       if (!window.sessionStorage.getItem('seeded')) {
-        window.sessionStorage.setItem('loomer:balance-before-purchase', '30');
+        window.sessionStorage.setItem('loomer:balance-before-purchase', '70');
         window.sessionStorage.setItem('seeded', '1');
       }
     });
@@ -230,7 +237,7 @@ test.describe('the billing page', () => {
     });
 
     await expect(notice).toContainText('Credits added.');
-    await expect(page.getByTestId('balance-boards')).toContainText('Enough for about 10 boards');
+    await expect(page.getByTestId('balance-boards')).toContainText('Enough for about 7 boards');
   });
 
   test('checkout refuses to send a buyer back to another site', async ({ page }) => {

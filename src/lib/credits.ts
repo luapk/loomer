@@ -30,8 +30,13 @@ export { PARSE_CREDIT_COST, PLAN_CREDIT_COST, SHOT_WRITE_CREDIT_COST } from './b
 /** Credits per voice-over line rendered (ElevenLabs bills per character). */
 export const VO_CREDIT_COST = 1;
 
-/** Credits granted to a new account so the tool can be tried before paying. */
-export const SIGNUP_BONUS_CREDITS = 30;
+/**
+ * Credits granted to a new account: enough to take one 30-second board from
+ * script to frames on the default model (64), with room to redo three frames.
+ * A unit check holds it to that, so a price change can't quietly leave a new
+ * user stranded part way through their first board.
+ */
+export const SIGNUP_BONUS_CREDITS = 70;
 
 export function imageCost(model: string | null | undefined): number {
   return creditsFor(model);

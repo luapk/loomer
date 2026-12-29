@@ -6,7 +6,7 @@ import {
   ensureStarterCredits, getBalance, PARSE_CREDIT_COST, PLAN_CREDIT_COST, SHOT_WRITE_CREDIT_COST,
 } from '@/src/lib/credits';
 import { listedImageModels } from '@/src/lib/image-model-list';
-import { offeredModels } from '@/src/lib/image-models';
+import { offeredModels, creditsFor, DEFAULT_IMAGE_MODEL } from '@/src/lib/image-models';
 import { Badge } from '@/src/components/ui/badge';
 import { AdminGrantPanel } from './AdminGrantPanel';
 import { BuyCredits } from './BuyCredits';
@@ -50,10 +50,12 @@ export default async function BillingPage() {
     }),
   ]);
 
-  // Boards are quoted on the cheapest model on offer, and named as such.
+  // Boards are quoted on the model a new board starts on, and named as such.
+  // Where Google does not offer that one, on the cheapest it does.
   const cheapest = imageModels.reduce<(typeof imageModels)[number] | null>(
     (low, model) => (!low || model.credits < low.credits ? model : low), null);
-  const perImage = cheapest?.credits ?? 1;
+  const quoted = imageModels.find((model) => model.id === DEFAULT_IMAGE_MODEL) ?? cheapest;
+  const perImage = quoted?.credits ?? creditsFor(DEFAULT_IMAGE_MODEL);
   const boardsLeft = boardsFrom(balance, perImage);
 
   return (
@@ -81,8 +83,8 @@ export default async function BillingPage() {
             </p>
             <p className={`text-sm font-medium mt-2 ${boardsLeft === 0 ? 'text-amber-700' : 'text-stone-500'}`} data-testid="balance-boards">
               {boardsLeft === 0
-                ? `Not enough for a full board. A typical one uses about ${typicalBoardCost(perImage)}.`
-                : `Enough for about ${boardsLeft} ${boardsLeft === 1 ? 'board' : 'boards'}${cheapest ? ` on ${cheapest.label}` : ''}.`}
+                ? `Not enough for a full board. A ${TYPICAL_BOARD.seconds}-second one uses about ${typicalBoardCost(perImage)}.`
+                : `Enough for about ${boardsLeft} ${boardsLeft === 1 ? 'board' : 'boards'}${quoted ? ` on ${quoted.label}` : ''}.`}
             </p>
           </>
         )}
@@ -136,8 +138,8 @@ export default async function BillingPage() {
           </div>
         </div>
         <p className="text-xs font-medium text-stone-500">
-          A board here means {TYPICAL_BOARD.frames} frames and {TYPICAL_BOARD.elements} characters, places and props,
-          stills included. Anything that fails to write or render is refunded.
+          A board here means a {TYPICAL_BOARD.seconds}-second film: {TYPICAL_BOARD.frames} frames and {TYPICAL_BOARD.elements} characters,
+          places and props, written, read and rendered with its stills. Anything that fails to write or render is refunded.
         </p>
       </div>
 

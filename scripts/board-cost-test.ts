@@ -1,8 +1,10 @@
 /** Unit checks for pricing a render before it runs, and for the packs. */
 import {
   stillsCost, framesCost, typicalBoardCost, boardsFrom, shortBy, nextRender, PARSE_CREDIT_COST,
-  writingCost, shotsWritingCost, PLAN_CREDIT_COST, SHOT_WRITE_CREDIT_COST,
+  writingCost, shotsWritingCost, PLAN_CREDIT_COST, SHOT_WRITE_CREDIT_COST, TYPICAL_BOARD,
 } from '../src/lib/board-cost.js';
+import { SIGNUP_BONUS_CREDITS } from '../src/lib/credits.js';
+import { creditsFor, DEFAULT_IMAGE_MODEL } from '../src/lib/image-models.js';
 import { PACKS, packById, bonusCredits, pencePerCredit, suggestedPack } from '../src/lib/packs.js';
 import { safeReturnPath } from '../src/lib/return-path.js';
 
@@ -21,11 +23,20 @@ check('twelve shots cost twelve to write', shotsWritingCost(12) === 12);
 check('a twelve-shot board costs fourteen to write, plan included', writingCost(12) === 14);
 check('no shots, or fewer than none, cost nothing to write', shotsWritingCost(0) === 0 && shotsWritingCost(-3) === 0);
 check('a board with no shots still costs its plan', writingCost(0) === PLAN_CREDIT_COST);
-check('a typical board on the 1-credit model is 42', typicalBoardCost(1) === 42);
-check('and 122 on the 3-credit model', typicalBoardCost(3) === PARSE_CREDIT_COST + 120);
-check('150 credits is three typical boards at 1 credit', boardsFrom(150, 1) === 3);
-check('and one at 3 credits', boardsFrom(150, 3) === 1);
-check('850 credits is twenty at 1 credit', boardsFrom(850, 1) === 20);
+check('a 30-second board on the 1-credit model is 40', typicalBoardCost(1) === 40);
+check('and 64 on the default 2-credit model', typicalBoardCost(2) === 64);
+check('and 112 on the 4-credit model', typicalBoardCost(4) === writingCost(TYPICAL_BOARD.frames) + PARSE_CREDIT_COST + 96);
+check('the quoted board is 30 seconds, 12 frames, 6 elements', TYPICAL_BOARD.seconds === 30 && TYPICAL_BOARD.frames === 12 && TYPICAL_BOARD.elements === 6);
+check('its price includes writing and reading it', typicalBoardCost(0) === writingCost(12) + PARSE_CREDIT_COST);
+{
+  const board = typicalBoardCost(creditsFor(DEFAULT_IMAGE_MODEL));
+  check('the welcome credits cover one such board on the default model', SIGNUP_BONUS_CREDITS >= board, `${SIGNUP_BONUS_CREDITS} < ${board}`);
+  check('and not two', SIGNUP_BONUS_CREDITS < board * 2);
+  check('with room to redo a few frames', SIGNUP_BONUS_CREDITS - board >= 3 * creditsFor(DEFAULT_IMAGE_MODEL));
+}
+check('150 credits is three 30-second boards at 1 credit', boardsFrom(150, 1) === 3);
+check('and two at 2 credits, one at 4', boardsFrom(150, 2) === 2 && boardsFrom(150, 4) === 1);
+check('850 credits is twenty-one at 1 credit and thirteen at 2', boardsFrom(850, 1) === 21 && boardsFrom(850, 2) === 13);
 check('no credits is no boards', boardsFrom(0, 1) === 0 && boardsFrom(-5, 1) === 0);
 check('short by the difference', shortBy(48, 30) === 18);
 check('never short by a negative', shortBy(10, 30) === 0);

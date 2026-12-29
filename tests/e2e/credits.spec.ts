@@ -15,7 +15,7 @@ test.describe('credits', () => {
     const res = await page.request.get('/api/credits');
     expect(res.ok()).toBeTruthy();
     const body = await res.json() as { balance: number };
-    expect(body.balance).toBe(30);
+    expect(body.balance).toBe(70);
   });
 
   test('the billing page shows the balance', async ({ page }) => {

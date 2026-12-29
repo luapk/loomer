@@ -61,7 +61,7 @@ test.describe('what writing costs', () => {
     await setBalance(email, uid, 30);
     await page.goto('/');
     await expect(page.getByTestId('writing-cost')).toContainText(
-      'Writing costs 2 credits to plan the board, then 1 credit a shot. You have 30.',
+      'Writing costs 2 credits to plan the board, then 1 credit a shot: about 14 for a 30-second script. You have 30.',
     );
   });
 

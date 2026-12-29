@@ -42,7 +42,8 @@ const Animatic = dynamic(() => import('./Animatic').then((m) => m.Animatic), {
 import type { ImageModel, ImageModelsResponse } from '@/app/api/google-models/route';
 import { DEFAULT_IMAGE_MODEL, creditsFor, knownImageModel, looksLikeImageModel, pickerModels, settleModel } from '@/src/lib/image-models';
 import {
-  nextRender, shortBy, stillsCost, shotsWritingCost, STILLS_PER_ELEMENT, PLAN_CREDIT_COST, SHOT_WRITE_CREDIT_COST,
+  nextRender, shortBy, stillsCost, shotsWritingCost, writingCost,
+  STILLS_PER_ELEMENT, PLAN_CREDIT_COST, SHOT_WRITE_CREDIT_COST, TYPICAL_BOARD,
 } from '@/src/lib/board-cost';
 import { TopUpPacks, useCredits, waitForCredits, balanceBeforePurchase, readCredits } from './TopUp';
 import { titleParts } from '@/src/lib/title-parts';
@@ -2437,7 +2438,8 @@ export function StoryboardWorkspace({ initialStoryboardId }: { initialStoryboard
                   data-short={credits.balance < PLAN_CREDIT_COST}
                 >
                   Writing costs {PLAN_CREDIT_COST} credits to plan the board, then {SHOT_WRITE_CREDIT_COST}{' '}
-                  {SHOT_WRITE_CREDIT_COST === 1 ? 'credit' : 'credits'} a shot. You have {credits.balance}.
+                  {SHOT_WRITE_CREDIT_COST === 1 ? 'credit' : 'credits'} a shot: about {writingCost(TYPICAL_BOARD.frames)} for
+                  a {TYPICAL_BOARD.seconds}-second script. You have {credits.balance}.
                 </p>
               )}
             </div>

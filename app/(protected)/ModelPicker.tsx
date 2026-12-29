@@ -169,7 +169,7 @@ function ModelFooter({ model, base }: { model: OfferedModel; base: OfferedModel 
   return (
     <p className="num border-t border-stone-100 px-4 py-2.5 text-[11px] font-medium leading-relaxed text-stone-500" data-testid="image-model-footer">
       {model.credits} {model.credits === 1 ? 'credit' : 'credits'} a picture,{' '}
-      <span className="font-bold text-stone-950">about {board} for a {TYPICAL_BOARD.frames}-frame board</span> with its stills.
+      <span className="font-bold text-stone-950">about {board} for a {TYPICAL_BOARD.seconds}-second board</span>, writing included.
       {' '}Holds {model.references} references a frame{more ? `, ${model.references - base.references} more than ${base.label}, so more of your cast keeps its look.` : '.'}
     </p>
   );

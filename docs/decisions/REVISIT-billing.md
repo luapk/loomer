@@ -340,3 +340,44 @@ Charged figures use the £25 pack and $1.26 to the pound, before Stripe's fee.
 A board that already saved a model keeps it and its price. A board with no
 model of its own takes the new default, and only where Google lists it for
 this key; otherwise it starts on the first model listed, as before.
+
+## Revisited 29 Dec 2026: what "a board" means, and the welcome credits
+
+**Decision (Paul, 29 Dec 2026):** the welcome credits should cover one
+30-second board with an average number of frames.
+
+**The reference board is now a 30-second film: 12 frames, 6 elements**
+(`TYPICAL_BOARD`). It was 24 frames and 8 elements, a guess. Twelve frames is
+a shot every 2.5 seconds: Wrong Midnight cuts every 2.1 (21 shots in about 44
+seconds), Leo every 5.4 (14 in 76), and a commercial usually sits between 2
+and 3. The two boards carry 13 elements over 21 shots and 6 over 14. Two real
+boards is a thin sample; `shot_count` on stored boards will give a better
+average once there are more of them.
+
+**Every quoted board price now includes writing and reading it**, since both
+are charged: plan 2, shots 12, read 2, then 24 pictures (12 stills, 12
+frames).
+
+| Model | A 30-second board | Costs the owner | Brings in (£25 pack) |
+|---|---|---|---|
+| Nano Banana | 40 credits | about $1.62 | £2.50 |
+| Nano Banana 3 (default) | 64 | about $1.49 | £4.00 |
+| Nano Banana Pro | 112 | about $3.90 | £7.00 |
+
+Owner's cost is the estimated Claude spend ($0.55 to write, $0.13 to read)
+plus Google's price for 24 pictures.
+
+**Welcome credits: 70, up from 30** (`SIGNUP_BONUS_CREDITS`). That is the 64
+for a board on the default model plus three redone frames. A unit check holds
+the figure to the board price so a later price change cannot leave a new user
+stranded part way. Used in full it costs the owner about $1.60 an account.
+Accounts that already have their welcome credits are not topped up.
+
+**Open risk, not addressed here:** sign-up asks for an email and a password
+and nothing else, so the welcome credits can be farmed with throwaway
+addresses at about $1.60 a time. If that shows up in the ledger, the fix is
+confirming the email before the credits are granted.
+
+The billing page and the packs quote boards on the default model and name it.
+The earlier line in this file, "Signup bonus: 30 credits, enough for one small
+board", is superseded by this section.

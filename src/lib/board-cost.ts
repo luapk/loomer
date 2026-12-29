@@ -28,8 +28,15 @@ export const writingCost = (shots: number): number => PLAN_CREDIT_COST + shotsWr
 /** Candidate stills made for each character, place and prop. */
 export const STILLS_PER_ELEMENT = 2;
 
-/** The board prices are quoted against: 8 elements and 24 frames. */
-export const TYPICAL_BOARD = { elements: 8, frames: 24 } as const;
+/**
+ * The board prices are quoted against: a 30-second film.
+ *
+ * Twelve frames is a shot every two and a half seconds, between the two real
+ * boards in hand (Wrong Midnight cuts every 2.1 seconds, Leo every 5.4) and
+ * in the usual range for a commercial. Those boards carry 13 elements over 21
+ * shots and 6 over 14, so six for twelve.
+ */
+export const TYPICAL_BOARD = { seconds: 30, elements: 6, frames: 12 } as const;
 
 export const stillsCost = (elements: number, perImage: number): number =>
   Math.max(0, elements) * STILLS_PER_ELEMENT * perImage;
@@ -37,9 +44,12 @@ export const stillsCost = (elements: number, perImage: number): number =>
 export const framesCost = (frames: number, perImage: number): number =>
   Math.max(0, frames) * perImage;
 
-/** Script read, stills and frames for a typical board on one model. */
+/** A typical board from script to frames on one model: written, read, stills and frames. */
 export const typicalBoardCost = (perImage: number): number =>
-  PARSE_CREDIT_COST + stillsCost(TYPICAL_BOARD.elements, perImage) + framesCost(TYPICAL_BOARD.frames, perImage);
+  writingCost(TYPICAL_BOARD.frames) +
+  PARSE_CREDIT_COST +
+  stillsCost(TYPICAL_BOARD.elements, perImage) +
+  framesCost(TYPICAL_BOARD.frames, perImage);
 
 /** Whole typical boards a number of credits pays for. */
 export const boardsFrom = (credits: number, perImage: number): number =>
