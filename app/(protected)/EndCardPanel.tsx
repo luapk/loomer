@@ -171,7 +171,7 @@ export function EndCardPanel({
               onClick={() => setMode(value)}
               disabled={busy}
               className={`rounded-xl border p-3 text-left transition-all disabled:opacity-50 ${
-                active ? 'border-stone-900 bg-stone-900 text-white' : 'border-stone-200 hover:border-stone-300 bg-white'
+                active ? 'key-ink' : 'key'
               }`}
             >
               <Icon className={`h-3.5 w-3.5 mb-1.5 ${active ? 'text-white' : 'text-stone-500'}`} />
@@ -261,7 +261,7 @@ export function EndCardPanel({
           type="button"
           onClick={() => { void save(); }}
           disabled={busy}
-          className="rounded-lg bg-stone-900 px-4 py-2 text-xs text-white hover:bg-stone-700 transition-colors disabled:opacity-50 flex items-center gap-2"
+          className="key-ink rounded-key-sm px-4 py-2 text-xs font-bold flex items-center gap-2"
         >
           {busy && <Loader2 className="h-3 w-3 animate-spin" />}
           {preview ? 'Update end card' : 'Build end card'}

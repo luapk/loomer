@@ -1816,10 +1816,10 @@ export function StoryboardWorkspace({ initialStoryboardId }: { initialStoryboard
       type="button"
       onClick={() => setNotifyWhenDone((v) => !v)}
       title={notifyWhenDone ? 'We’ll ping you when it’s done. Click to turn off.' : 'Ping me when it’s done'}
-      className={`h-9 w-9 flex items-center justify-center rounded-full border transition-[background-color,border-color,color,transform] duration-200 active:scale-95 ${
+      className={`h-9 w-9 flex items-center justify-center rounded-key-sm border transition-[background-color,border-color,color,transform] duration-200 active:scale-95 ${
         notifyWhenDone
-          ? 'border-stone-950 bg-stone-950 text-white'
-          : 'border-stone-200 bg-white text-stone-500 hover:border-stone-950 hover:text-stone-950'
+          ? 'key-ink'
+          : 'key text-stone-500 hover:text-stone-950'
       }`}
     >
       {notifyWhenDone ? <Bell className="h-3.5 w-3.5" /> : <BellOff className="h-3.5 w-3.5" />}
@@ -1832,7 +1832,7 @@ export function StoryboardWorkspace({ initialStoryboardId }: { initialStoryboard
     onClick={() => { if ('id' in state) void runContinuityCheck(state.id); }}
     disabled={continuityChecking}
     title={continuityChecking ? 'Checking the cuts' : 'Check continuity'}
-    className="h-9 w-9 flex items-center justify-center rounded-full border border-stone-200 bg-white text-stone-500 hover:border-stone-950 hover:text-stone-950 transition-[border-color,color,transform] duration-200 active:scale-95 disabled:opacity-50"
+    className="h-9 w-9 flex items-center justify-center key rounded-key-sm text-stone-500 hover:text-stone-950 transition-[border-color,color,transform] duration-200 active:scale-95 disabled:opacity-50"
   >
     {continuityChecking ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <ScanEye className="h-3.5 w-3.5" />}
   </button>
@@ -1963,7 +1963,7 @@ export function StoryboardWorkspace({ initialStoryboardId }: { initialStoryboard
                     type="button"
                     title="Rename"
                     onClick={() => { setTitleDraft('title' in state ? state.title : ''); setEditingTitle(true); }}
-                    className="opacity-0 group-hover:opacity-100 focus-visible:opacity-100 transition-opacity mt-2 p-1.5 rounded-full hover:bg-stone-900/[0.06] text-stone-400 hover:text-stone-900 flex-shrink-0"
+                    className="opacity-0 group-hover:opacity-100 focus-visible:opacity-100 transition-opacity mt-2 p-1.5 rounded-key-sm hover:bg-stone-900/[0.06] text-stone-400 hover:text-stone-900 flex-shrink-0"
                   >
                     <Pencil className="h-3.5 w-3.5" />
                   </button>
@@ -2012,7 +2012,7 @@ export function StoryboardWorkspace({ initialStoryboardId }: { initialStoryboard
       {/* ── Non-fatal notice ── */}
       {notice && (
         <div
-          className={`rounded-2xl px-4 py-3 flex items-start gap-3 animate-rise ${notice.tone === 'good' ? 'bg-emerald-50' : 'bg-amber-100/80'}`}
+          className={`rounded-card px-4 py-3 flex items-start gap-3 animate-rise ${notice.tone === 'good' ? 'bg-emerald-50' : 'bg-amber-100/80'}`}
           data-testid="workspace-notice"
           role="status"
         >
@@ -2053,11 +2053,13 @@ export function StoryboardWorkspace({ initialStoryboardId }: { initialStoryboard
       )}
 
       {/* ── Tab bar — always visible ── */}
-      {/* Scrolls on narrow screens: five monospace tabs are wider than a phone,
-          and letting them widen the page pushes the whole layout off-screen. */}
-      <div className="overflow-x-auto -mx-1 px-1" style={{ scrollbarWidth: 'none' }}>
-        <div className="inline-flex gap-1 rounded-full bg-stone-900/[0.06] p-1" role="tablist">
-          {tabDefs.map((tab) => {
+      {/* The five stages, as numbered keys (see .stage-nav in globals.css).
+          Scrolls on narrow screens: five keys are wider than a phone, and
+          letting them widen the page pushes the whole layout off-screen. The
+          padding leaves room for the raised key's shadow inside the scroller. */}
+      <div className="overflow-x-auto -mx-2 px-2 -my-3 py-3" style={{ scrollbarWidth: 'none' }}>
+        <div className="stage-nav" role="tablist">
+          {tabDefs.map((tab, index) => {
             const active = activeTab === tab.id;
             return (
               <button
@@ -2066,23 +2068,22 @@ export function StoryboardWorkspace({ initialStoryboardId }: { initialStoryboard
                 aria-selected={active}
                 onClick={() => tab.enabled && setActiveTab(tab.id)}
                 aria-disabled={!tab.enabled}
-                className={`flex h-9 flex-shrink-0 select-none items-center gap-1.5 whitespace-nowrap rounded-full px-4 text-[13px] font-bold transition-[background-color,color,box-shadow] duration-300 ease-out ${
-                  !tab.enabled
-                    ? 'cursor-not-allowed text-stone-400/70'
-                    : active
-                      ? 'bg-white text-stone-950 shadow-[0_1px_2px_rgba(11,11,12,0.08),0_6px_16px_-10px_rgba(11,11,12,0.4)]'
-                      : 'text-stone-500 hover:text-stone-950'
-                }`}
+                className="stage-tab"
               >
-                {tab.label}
-                {'count' in tab && tab.count && (
-                  <span className={`disc h-5 min-w-[1.25rem] px-1.5 text-[11px] ${active ? '' : 'disc-soft'}`}>{tab.count}</span>
-                )}
-                {'spinner' in tab && tab.spinner ? (
-                  <Loader2 className="h-3 w-3 animate-spin" />
-                ) : ('done' in tab && tab.done && !active) ? (
-                  <Check className="h-3 w-3 text-emerald-600 animate-pop" strokeWidth={3.5} />
-                ) : null}
+                <span className="stage-top">
+                  <span className="stage-num" aria-hidden="true">{String(index + 1).padStart(2, '0')}</span>
+                  {'spinner' in tab && tab.spinner ? (
+                    <Loader2 className="h-3 w-3 animate-spin" />
+                  ) : ('done' in tab && tab.done) ? (
+                    <Check className="stage-done h-3 w-3 animate-pop" strokeWidth={3.5} />
+                  ) : null}
+                </span>
+                <span className="stage-label">
+                  {tab.label}
+                  {'count' in tab && tab.count && (
+                    <span className={`disc h-5 min-w-[1.25rem] px-1.5 text-[11px] ${active ? '' : 'disc-soft'}`}>{tab.count}</span>
+                  )}
+                </span>
               </button>
             );
           })}
@@ -2092,7 +2093,7 @@ export function StoryboardWorkspace({ initialStoryboardId }: { initialStoryboard
       {/* ── Settings panel — only when storyboard is loaded ── */}
       {isLoaded && 'parsedJson' in state && (activeTab === 'images' || activeTab === 'boards') && (
         lookFolded ? (
-        <div className="glass rounded-3xl px-5 py-4 flex flex-wrap items-center gap-x-4 gap-y-3 animate-rise" data-testid="look-panel" data-open="false">
+        <div className="glass rounded-panel px-5 py-4 flex flex-wrap items-center gap-x-4 gap-y-3 animate-rise" data-testid="look-panel" data-open="false">
           <div className="min-w-0 flex-1 basis-48">
             <p className="eyebrow">The look</p>
             <p className="mt-0.5 truncate text-[15px] font-extrabold tracking-tight text-stone-950" data-testid="look-summary">
@@ -2128,7 +2129,7 @@ export function StoryboardWorkspace({ initialStoryboardId }: { initialStoryboard
           </div>
         </div>
         ) : (
-        <div className="glass rounded-3xl p-6 space-y-6 animate-rise" data-testid="look-panel" data-open="true">
+        <div className="glass rounded-panel p-6 space-y-6 animate-rise" data-testid="look-panel" data-open="true">
           <div className="flex items-start justify-between gap-4">
             <div>
               <h3 className="text-lg font-extrabold tracking-tight text-stone-950">The look</h3>
@@ -2162,7 +2163,8 @@ export function StoryboardWorkspace({ initialStoryboardId }: { initialStoryboard
               </a>
             </div>
             {/* Horizontal carousel: two house styles, then up to five saved ones. */}
-            <div className="flex gap-3 overflow-x-auto pb-1 -mx-1 px-1">
+            {/* Padded so the raised keys' shadows are not clipped by the scroller. */}
+            <div className="flex gap-3 overflow-x-auto -mx-3 px-3 pt-2 -mt-2 pb-5 -mb-4">
               {([
                 { value: 'PHOTOREAL' as const, icon: Camera, label: 'Photoreal', description: 'Looks like it was shot on set' },
                 { value: 'WATERCOLOUR_SKETCH' as const, icon: Paintbrush, label: 'Watercolour sketch', description: 'Loose pencil, soft wash' },
@@ -2173,8 +2175,8 @@ export function StoryboardWorkspace({ initialStoryboardId }: { initialStoryboard
                     key={value}
                     onClick={() => { setRenderStyle(value); setStyleId(null); }}
                     disabled={state.phase === 'generating_refs'}
-                    className={`w-44 flex-shrink-0 rounded-2xl border p-4 text-left transition-[background-color,border-color,color,transform] duration-300 ease-out active:scale-[0.98] disabled:opacity-50 disabled:cursor-not-allowed ${
-                      active ? 'border-stone-950 bg-stone-950 text-white' : 'border-stone-200 hover:border-stone-950 bg-white'
+                    className={`w-44 flex-shrink-0 rounded-card border p-4 text-left transition-[background-color,border-color,color,transform] duration-300 ease-out active:scale-[0.98] disabled:opacity-50 disabled:cursor-not-allowed ${
+                      active ? 'key-ink' : 'key'
                     }`}
                   >
                     <Icon className={`h-5 w-5 mb-3 ${active ? 'text-white' : 'text-stone-900'}`} strokeWidth={2.2} />
@@ -2191,8 +2193,8 @@ export function StoryboardWorkspace({ initialStoryboardId }: { initialStoryboard
                     key={style.id}
                     onClick={() => { setRenderStyle('STYLE_REF'); setStyleId(style.id); }}
                     disabled={state.phase === 'generating_refs'}
-                    className={`w-44 flex-shrink-0 rounded-2xl border p-4 text-left transition-[background-color,border-color,color,transform] duration-300 ease-out active:scale-[0.98] disabled:opacity-50 disabled:cursor-not-allowed ${
-                      active ? 'border-stone-950 bg-stone-950 text-white' : 'border-stone-200 hover:border-stone-950 bg-white'
+                    className={`w-44 flex-shrink-0 rounded-card border p-4 text-left transition-[background-color,border-color,color,transform] duration-300 ease-out active:scale-[0.98] disabled:opacity-50 disabled:cursor-not-allowed ${
+                      active ? 'key-ink' : 'key'
                     }`}
                   >
                     {/* Thumbnail strip — the style read at a glance. */}
@@ -2224,7 +2226,7 @@ export function StoryboardWorkspace({ initialStoryboardId }: { initialStoryboard
               {savedStyles.length === 0 && (
                 <a
                   href="/styles"
-                  className="w-44 flex-shrink-0 rounded-2xl border border-dashed border-stone-300 p-4 flex flex-col items-center justify-center gap-2 text-stone-500 hover:border-stone-950 hover:text-stone-950 transition-colors"
+                  className="w-44 flex-shrink-0 rounded-card border border-dashed border-stone-300 p-4 flex flex-col items-center justify-center gap-2 text-stone-500 hover:border-stone-950 hover:text-stone-950 transition-colors"
                 >
                   <Plus className="h-5 w-5" strokeWidth={2.2} />
                   <span className="text-xs font-bold text-center">Add your own</span>
@@ -2268,8 +2270,10 @@ export function StoryboardWorkspace({ initialStoryboardId }: { initialStoryboard
                     void startGeneration(state.id, isRedo);
                   }}
                   disabled={modelsLoading || shotsGenerating}
-                  variant="secondary"
-                  size="sm"
+                  // Before any stills exist this is the action that rolls.
+                  variant={state.phase === 'parsed' ? 'default' : 'secondary'}
+                  size={state.phase === 'parsed' ? 'default' : 'sm'}
+                  className={state.phase === 'parsed' ? 'key-go' : undefined}
                   title={elementCount > 0 && !credits.exempt
                     ? `${elementCount * STILLS_PER_ELEMENT} stills, ${STILLS_PER_ELEMENT} for each element. Uses ${stillsCost(elementCount, perImage)} credits.`
                     : undefined}
@@ -2313,12 +2317,13 @@ export function StoryboardWorkspace({ initialStoryboardId }: { initialStoryboard
                     disabled={modelsLoading}
                     variant={Object.keys(shotKeyFrames).length > 0 ? 'secondary' : 'default'}
                     size={Object.keys(shotKeyFrames).length > 0 ? 'sm' : 'default'}
+                    className={Object.keys(shotKeyFrames).length > 0 ? undefined : 'key-go'}
                     title={boardComplete ? 'Renders every frame again. Uses credits, and the current versions stay in each frame\u2019s history.' : undefined}
                     data-testid="render-board"
                   >
                     <Film className="h-4 w-4" />
                     {boardComplete ? 'Re-render the board' : framesDone > 0 ? 'Render the rest' : 'Render the board'}
-                    <ChevronRight className="h-4 w-4" />
+                    {Object.keys(shotKeyFrames).length > 0 && <ChevronRight className="h-4 w-4" />}
                   </Button>
                 )
               )}
@@ -2382,7 +2387,7 @@ export function StoryboardWorkspace({ initialStoryboardId }: { initialStoryboard
         <div className="space-y-4">
           {/* Input form — empty state */}
           {state.phase === 'empty' && (
-            <div className="glass rounded-3xl p-5 sm:p-6 space-y-4 animate-rise [animation-delay:140ms]">
+            <div className="glass rounded-panel p-5 sm:p-6 space-y-4 animate-rise [animation-delay:140ms]">
               <Textarea
                 placeholder="INT. PIER - LATE AFTERNOON&#10;&#10;Leo, 8, stands at the rail with his crimson kite..."
                 value={script}
@@ -2409,7 +2414,7 @@ export function StoryboardWorkspace({ initialStoryboardId }: { initialStoryboard
                     <select
                       value={continueFrom}
                       onChange={(e) => setContinueFrom(e.target.value)}
-                      className="h-8 max-w-[220px] rounded-full border border-stone-200 bg-white px-3 text-[13px] font-semibold text-stone-900 hover:border-stone-950 transition-colors"
+                      className="h-8 max-w-[220px] key rounded-key-sm px-3 text-[13px] font-semibold transition-colors"
                       data-testid="continue-from"
                     >
                       <option value="">no one (start fresh)</option>
@@ -2426,9 +2431,8 @@ export function StoryboardWorkspace({ initialStoryboardId }: { initialStoryboard
                 <span className="num text-xs font-semibold text-stone-400">
                   {script.trim().length > 0 ? `${script.trim().split(/\s+/).length} words` : ''}
                 </span>
-                <Button size="lg" onClick={() => { void generate(); }} disabled={!script.trim()}>
+                <Button size="lg" className="key-go" onClick={() => { void generate(); }} disabled={!script.trim()}>
                   Generate storyboard
-                  <ChevronRight className="h-4 w-4" />
                 </Button>
               </div>
               {!credits.exempt && credits.balance !== null && (
@@ -2447,7 +2451,7 @@ export function StoryboardWorkspace({ initialStoryboardId }: { initialStoryboard
 
           {/* Error */}
           {state.phase === 'error' && (
-            <div className="rounded-3xl bg-red-50 p-6 space-y-3 animate-rise">
+            <div className="rounded-panel bg-red-50 p-6 space-y-3 animate-rise">
               <div className="flex items-center gap-2 text-red-800">
                 <AlertTriangle className="h-4 w-4 flex-shrink-0" />
                 <span className="font-extrabold tracking-tight">That didn&rsquo;t work</span>
@@ -2472,7 +2476,7 @@ export function StoryboardWorkspace({ initialStoryboardId }: { initialStoryboard
 
           {/* Some shots failed every retry */}
           {state.phase === 'writing_incomplete' && (
-            <div className="rounded-3xl bg-amber-100/70 p-6 space-y-3 animate-rise" data-testid="writing-incomplete">
+            <div className="rounded-panel bg-amber-100/70 p-6 space-y-3 animate-rise" data-testid="writing-incomplete">
               <div className="flex items-center gap-2 text-amber-950">
                 <AlertTriangle className="h-4 w-4 flex-shrink-0" />
                 <span className="font-extrabold tracking-tight">
@@ -2537,7 +2541,7 @@ export function StoryboardWorkspace({ initialStoryboardId }: { initialStoryboard
                   <summary className="cursor-pointer list-none text-[13px] font-bold text-stone-500 hover:text-stone-950 transition-colors">
                     <ChevronRight className="inline h-3.5 w-3.5 -mt-0.5 transition-transform duration-200 group-open:rotate-90" /> Watch it being written
                   </summary>
-                  <pre className="mt-3 text-xs font-mono text-stone-700 bg-white rounded-2xl p-5 overflow-auto max-h-[500px] whitespace-pre-wrap leading-relaxed border border-black/[0.06]">
+                  <pre className="mt-3 text-xs font-mono text-stone-700 bg-white rounded-card p-5 overflow-auto max-h-[500px] whitespace-pre-wrap leading-relaxed border border-line">
                     {state.markdown}
                     <span className="inline-block w-1.5 h-3 bg-stone-900 animate-pulse ml-0.5 align-middle" />
                   </pre>
@@ -2550,7 +2554,7 @@ export function StoryboardWorkspace({ initialStoryboardId }: { initialStoryboard
           {isLoaded && 'markdown' in state && (
             <div className="space-y-3" data-testid="board-loaded">
               {'warnings' in state && state.warnings.length > 0 && (
-                <details className="group rounded-2xl bg-amber-100/70 px-5 py-4">
+                <details className="group rounded-card bg-amber-100/70 px-5 py-4">
                   <summary className="cursor-pointer list-none flex items-center justify-between gap-3 text-sm font-bold text-amber-950">
                     <span>{state.warnings.length} {state.warnings.length === 1 ? 'thing' : 'things'} worth a glance</span>
                     <ChevronRight className="h-4 w-4 transition-transform duration-200 group-open:rotate-90" />
@@ -2565,7 +2569,7 @@ export function StoryboardWorkspace({ initialStoryboardId }: { initialStoryboard
                   </ul>
                 </details>
               )}
-              <pre className="text-xs font-mono text-stone-700 bg-white rounded-2xl p-5 overflow-auto max-h-[600px] whitespace-pre-wrap leading-relaxed border border-black/[0.06]">
+              <pre className="text-xs font-mono text-stone-700 bg-white rounded-card p-5 overflow-auto max-h-[600px] whitespace-pre-wrap leading-relaxed border border-line">
                 {displayText(state.markdown)}
               </pre>
             </div>
@@ -2604,7 +2608,7 @@ export function StoryboardWorkspace({ initialStoryboardId }: { initialStoryboard
                 type="button"
                 onClick={() => setConfirmingReparse(true)}
                 title="Start the shot list again from the script"
-                className="flex items-center gap-1.5 text-[13px] font-bold text-stone-500 hover:text-stone-950 transition-colors px-3 py-1.5 rounded-full hover:bg-stone-900/[0.06]"
+                className="flex items-center gap-1.5 text-[13px] font-bold text-stone-500 hover:text-stone-950 transition-colors px-3 py-1.5 rounded-chip hover:bg-stone-900/[0.06]"
               >
                 <RefreshCw className="h-3.5 w-3.5" />
                 Rebuild shot list
@@ -2613,7 +2617,7 @@ export function StoryboardWorkspace({ initialStoryboardId }: { initialStoryboard
           </div>
           {/* eslint-disable-next-line @typescript-eslint/no-explicit-any */}
           {(state.parsedJson?.shots ?? []).map((shot: any) => (
-            <div key={shot.shot_number as number} className="glass lift rounded-2xl p-5 flex gap-5">
+            <div key={shot.shot_number as number} className="glass lift rounded-card p-5 flex gap-5">
               <span className="disc h-12 min-w-[3rem] px-3 text-lg">
                 {(shot.shot_label as string | undefined) ?? String(shot.shot_number as number).padStart(2, '0')}
               </span>
@@ -2646,7 +2650,7 @@ export function StoryboardWorkspace({ initialStoryboardId }: { initialStoryboard
       {activeTab === 'images' && isLoaded && 'parsedJson' in state && (
         <div className="space-y-6">
           {refsInOtherStyle.length > 0 && state.phase !== 'generating_refs' && (
-            <div className="rounded-3xl bg-amber-100/70 p-5 space-y-3 animate-rise" data-testid="ref-style-notice">
+            <div className="rounded-panel bg-amber-100/70 p-5 space-y-3 animate-rise" data-testid="ref-style-notice">
               <p className="text-sm font-medium text-amber-950">
                 <strong>
                   {refsInOtherStyle.length} approved reference{refsInOtherStyle.length === 1 ? ' was' : 's were'} made in{' '}
@@ -2753,7 +2757,7 @@ export function StoryboardWorkspace({ initialStoryboardId }: { initialStoryboard
                 <a
                   href={`/api/storyboard/${state.id}/download-zip`}
                   download
-                  className="flex items-center gap-1.5 rounded-full border border-stone-200 bg-white px-3.5 h-8 text-[13px] font-bold text-stone-900 hover:border-stone-950 transition-[border-color,background-color,color,transform] duration-200 active:scale-[0.97]"
+                  className="flex items-center gap-1.5 key rounded-key-sm px-3.5 h-8 text-[13px] font-bold transition-[border-color,background-color,color,transform] duration-200 active:scale-[0.97]"
                 >
                   <Download className="h-3.5 w-3.5" />
                   Download all
@@ -2764,10 +2768,10 @@ export function StoryboardWorkspace({ initialStoryboardId }: { initialStoryboard
                 <button
                   type="button"
                   onClick={() => setShowArrows((v) => !v)}
-                  className={`flex items-center gap-1.5 rounded-full border px-3.5 h-8 text-[13px] font-bold transition-[border-color,background-color,color,transform] duration-200 active:scale-[0.97] ${
+                  className={`flex items-center gap-1.5 rounded-key-sm border px-3.5 h-8 text-[13px] font-bold transition-[border-color,background-color,color,transform] duration-200 active:scale-[0.97] ${
                     showArrows
-                      ? 'bg-stone-950 text-white border-stone-950'
-                      : 'text-stone-900 border-stone-200 hover:border-stone-950 bg-white'
+                      ? 'key-ink'
+                      : 'key'
                   }`}
                   title="Show how the camera moves in each frame"
                 >
@@ -2779,7 +2783,7 @@ export function StoryboardWorkspace({ initialStoryboardId }: { initialStoryboard
                 <button
                   type="button"
                   onClick={() => { if ('id' in state) void startShotGeneration(state.id, staleShotNumbers); }}
-                  className="flex items-center gap-1.5 rounded-full bg-amber-200 px-3.5 h-8 text-[13px] font-bold text-amber-950 hover:bg-amber-300 transition-[background-color,transform] duration-200 active:scale-[0.97]"
+                  className="flex items-center gap-1.5 rounded-key-sm bg-amber-200 px-3.5 h-8 text-[13px] font-bold text-amber-950 hover:bg-amber-300 transition-[background-color,transform] duration-200 active:scale-[0.97]"
                   title="Something these frames depend on has changed since they were made. Refreshing uses credits, and the current versions stay in each frame's history."
                   data-testid="refresh-stale"
                 >
@@ -2838,7 +2842,7 @@ export function StoryboardWorkspace({ initialStoryboardId }: { initialStoryboard
                     }}
                   />
                 )}
-                <div className={`glass lift rounded-3xl overflow-hidden relative group/card transition-opacity ${draggingIdx === shotIdx ? 'opacity-40' : ''}`}>
+                <div className={`glass lift rounded-panel overflow-hidden relative group/card transition-opacity ${draggingIdx === shotIdx ? 'opacity-40' : ''}`}>
                 {/* Image area — relative so overlays can be absolutely positioned */}
                 <div className="relative">
                   {/* Drag handle — reorder by dragging into a zone */}
@@ -2847,7 +2851,7 @@ export function StoryboardWorkspace({ initialStoryboardId }: { initialStoryboard
                       draggable
                       onDragStart={(e) => { setDraggingIdx(shotIdx); e.dataTransfer.effectAllowed = 'move'; }}
                       onDragEnd={() => { setDraggingIdx(null); setDragOverZone(null); }}
-                      className="absolute top-3 left-3 z-10 h-8 w-8 flex items-center justify-center rounded-full bg-white/90 backdrop-blur shadow-sm cursor-grab active:cursor-grabbing opacity-0 group-hover/card:opacity-100 transition-opacity"
+                      className="absolute top-3 left-3 z-10 h-8 w-8 flex items-center justify-center rounded-key-sm bg-white/90 backdrop-blur shadow-sm cursor-grab active:cursor-grabbing opacity-0 group-hover/card:opacity-100 transition-opacity"
                       title="Drag to reorder"
                     >
                       <GripVertical className="h-3.5 w-3.5 text-stone-600" />
@@ -2858,19 +2862,19 @@ export function StoryboardWorkspace({ initialStoryboardId }: { initialStoryboard
                     && ((state.parsedJson as { shots: unknown[] }).shots.length > 1) && (
                     <div className="absolute top-3 left-[52px] z-10">
                       {pendingDelete === (shot.shot_number as number) ? (
-                        <div className="flex items-center gap-1 rounded-full bg-white shadow-md pl-3 pr-1 h-8 animate-pop">
+                        <div className="flex items-center gap-1 rounded-key-sm bg-white shadow-md pl-3 pr-1 h-8 animate-pop">
                           <span className="text-xs font-bold text-stone-900 whitespace-nowrap">Delete this frame?</span>
                           <button
                             type="button"
                             onClick={() => { void deleteShot(state.id, shot.shot_number as number); }}
-                            className="h-6 px-2 rounded-full text-xs font-bold text-red-600 hover:bg-red-50 transition-colors"
+                            className="h-6 px-2 rounded-chip text-xs font-bold text-red-600 hover:bg-red-50 transition-colors"
                           >
                             Delete
                           </button>
                           <button
                             type="button"
                             onClick={() => setPendingDelete(null)}
-                            className="h-6 w-6 flex items-center justify-center rounded-full hover:bg-stone-100 transition-colors"
+                            className="h-6 w-6 flex items-center justify-center rounded-chip hover:bg-stone-100 transition-colors"
                             title="Keep it"
                           >
                             <X className="h-3 w-3 text-stone-500" />
@@ -2880,7 +2884,7 @@ export function StoryboardWorkspace({ initialStoryboardId }: { initialStoryboard
                         <button
                           type="button"
                           onClick={() => setPendingDelete(shot.shot_number as number)}
-                          className="h-8 w-8 flex items-center justify-center rounded-full bg-white/90 backdrop-blur shadow-sm opacity-0 group-hover/card:opacity-100 focus-visible:opacity-100 transition-opacity hover:text-red-600"
+                          className="h-8 w-8 flex items-center justify-center rounded-key-sm bg-white/90 backdrop-blur shadow-sm opacity-0 group-hover/card:opacity-100 focus-visible:opacity-100 transition-opacity hover:text-red-600"
                           title="Delete this frame"
                         >
                           <Trash2 className="h-3.5 w-3.5 text-stone-600 hover:text-red-600" />
@@ -2926,7 +2930,7 @@ export function StoryboardWorkspace({ initialStoryboardId }: { initialStoryboard
                   {/* Out-of-date marker — the board changed after this frame was rendered */}
                   {frame?.status === 'done' && staleByShot[n] && histIdx === 0 && (
                     <div
-                      className="absolute bottom-3 right-3 flex items-center gap-1.5 rounded-full bg-amber-300 text-amber-950 text-xs font-bold px-3 h-7 shadow-sm animate-pop"
+                      className="absolute bottom-3 right-3 flex items-center gap-1.5 rounded-key-sm bg-amber-300 text-amber-950 text-xs font-bold px-3 h-7 shadow-sm animate-pop"
                       title={staleByShot[n]!.map((r) => describeStaleReason(r, entityDisplayName)).join('\n')}
                       data-testid="stale-badge"
                     >
@@ -2936,7 +2940,7 @@ export function StoryboardWorkspace({ initialStoryboardId }: { initialStoryboard
                   )}
                   {/* Version history nav — shown when there are older renders */}
                   {hasHistory && frame?.status === 'done' && (
-                    <div className="absolute bottom-3 left-3 flex items-center gap-1 bg-black/75 backdrop-blur-sm rounded-full px-2 h-7">
+                    <div className="absolute bottom-3 left-3 flex items-center gap-1 bg-black/75 backdrop-blur-sm rounded-key-sm px-2 h-7">
                       <button
                         type="button"
                         onClick={() => setShotHistoryIndex((prev) => ({ ...prev, [n]: Math.min((prev[n] ?? 0) + 1, allUrls.length - 1) }))}
@@ -2998,7 +3002,7 @@ export function StoryboardWorkspace({ initialStoryboardId }: { initialStoryboard
                   {continuityIssues.filter((i) => i.shot_number === (shot.shot_number as number)).map((issue, idx) => (
                     <div
                       key={idx}
-                      className="absolute bottom-3 left-3 right-14 rounded-2xl bg-white px-3 py-2 text-[13px] font-medium flex items-center gap-2 shadow-lg animate-rise"
+                      className="absolute bottom-3 left-3 right-14 rounded-card bg-white px-3 py-2 text-[13px] font-medium flex items-center gap-2 shadow-lg animate-rise"
                     >
                       <AlertTriangle className="h-3 w-3 flex-shrink-0 text-amber-500" />
                       <span className="flex-1 leading-tight text-stone-800">{displayText(issue.description)}</span>
@@ -3030,7 +3034,7 @@ export function StoryboardWorkspace({ initialStoryboardId }: { initialStoryboard
                             } catch { /* ignore */ }
                             setContinuityFixing((prev) => { const s = new Set(prev); s.delete(sn); return s; });
                           }}
-                          className="flex-shrink-0 h-6 w-6 flex items-center justify-center rounded-full hover:bg-stone-100 transition-colors disabled:opacity-40"
+                          className="flex-shrink-0 h-6 w-6 flex items-center justify-center rounded-chip hover:bg-stone-100 transition-colors disabled:opacity-40"
                         >
                           {continuityFixing.has(shot.shot_number as number)
                             ? <Loader2 className="h-3.5 w-3.5 animate-spin text-stone-500" />
@@ -3051,7 +3055,7 @@ export function StoryboardWorkspace({ initialStoryboardId }: { initialStoryboard
                             return true;
                           }));
                         }}
-                        className="flex-shrink-0 h-6 w-6 flex items-center justify-center rounded-full hover:bg-stone-100 transition-colors"
+                        className="flex-shrink-0 h-6 w-6 flex items-center justify-center rounded-chip hover:bg-stone-100 transition-colors"
                       >
                         <X className="h-3.5 w-3.5 text-stone-500" />
                       </button>
@@ -3111,14 +3115,14 @@ export function StoryboardWorkspace({ initialStoryboardId }: { initialStoryboard
                                 });
                                 setEditingVoShot(null);
                               }}
-                              className="text-xs font-bold px-3 h-7 rounded-full bg-stone-950 text-white hover:bg-stone-700 transition-colors"
+                              className="text-xs font-bold px-3 h-7 key-ink rounded-key-sm transition-colors"
                             >
                               Save
                             </button>
                             <button
                               type="button"
                               onClick={() => setEditingVoShot(null)}
-                              className="text-xs font-bold px-3 h-7 rounded-full border border-stone-200 text-stone-600 hover:border-stone-950 hover:text-stone-950 transition-colors"
+                              className="text-xs font-bold px-3 h-7 rounded-key-sm border border-stone-200 text-stone-600 hover:border-stone-950 hover:text-stone-950 transition-colors"
                             >
                               Cancel
                             </button>
@@ -3151,7 +3155,7 @@ export function StoryboardWorkspace({ initialStoryboardId }: { initialStoryboard
 
           {/* End card — the board's closing frame, if one has been built */}
           {endCard?.composited_url && (
-            <div className="glass lift rounded-3xl overflow-hidden">
+            <div className="glass lift rounded-panel overflow-hidden">
               {/* eslint-disable-next-line @next/next/no-img-element */}
               <img
                 src={endCard.composited_url}
@@ -3193,7 +3197,7 @@ export function StoryboardWorkspace({ initialStoryboardId }: { initialStoryboard
                 <button
                   type="button"
                   onClick={() => setInsertAt((state.parsedJson?.shots ?? []).length + 1)}
-                  className="flex items-center gap-1.5 text-[13px] font-bold text-stone-600 hover:text-stone-950 border border-dashed border-stone-300 hover:border-stone-950 rounded-full px-5 h-10 transition-[border-color,color,transform] duration-200 active:scale-[0.97] bg-white"
+                  className="flex items-center gap-1.5 text-[13px] font-bold text-stone-600 hover:text-stone-950 border border-dashed border-stone-300 hover:border-stone-950 rounded-key px-5 h-10 transition-[border-color,color,transform] duration-200 active:scale-[0.97] bg-white"
                 >
                   <Plus className="h-4 w-4" />
                   Add a frame
@@ -3205,7 +3209,7 @@ export function StoryboardWorkspace({ initialStoryboardId }: { initialStoryboard
           {/* End-card controls sit at the foot of the board — it's the closing
               frame, so it belongs after the frames, not up in generation setup. */}
           {'id' in state && 'parsedJson' in state && !shotsGenerating && shotsTotal > 0 && (
-            <div className="glass rounded-3xl p-6 mt-2">
+            <div className="glass rounded-panel p-6 mt-2">
               <EndCardPanel
                 storyboardId={state.id}
                 lastFrameUrl={(() => {
@@ -3270,7 +3274,7 @@ export function StoryboardWorkspace({ initialStoryboardId }: { initialStoryboard
 
       {/* Voice-over sits under the animatic's own controls. */}
       {activeTab === 'animatic' && 'id' in state && 'parsedJson' in state && (
-        <div className="glass rounded-2xl p-6">
+        <div className="glass rounded-card p-6">
           <VoiceOverPanel
             storyboardId={state.id}
             lineCount={voiceOverLines(
@@ -3293,7 +3297,7 @@ export function StoryboardWorkspace({ initialStoryboardId }: { initialStoryboard
           onClick={() => setShowHowItWorks(false)}
         >
           <div
-            className="bg-white max-w-lg w-full rounded-3xl shadow-2xl animate-pop"
+            className="bg-white max-w-lg w-full rounded-panel shadow-2xl animate-pop"
             onClick={(e) => e.stopPropagation()}
           >
             <div className="flex items-center justify-between px-8 pt-7">
@@ -3301,7 +3305,7 @@ export function StoryboardWorkspace({ initialStoryboardId }: { initialStoryboard
               <button
                 onClick={() => setShowHowItWorks(false)}
                 aria-label="Close"
-                className="h-9 w-9 flex items-center justify-center rounded-full text-stone-500 hover:bg-stone-900/[0.06] hover:text-stone-950 transition-colors"
+                className="h-9 w-9 flex items-center justify-center rounded-key-sm text-stone-500 hover:bg-stone-900/[0.06] hover:text-stone-950 transition-colors"
               >
                 <X className="h-4 w-4" />
               </button>
@@ -3407,7 +3411,7 @@ function EntityCard({
   const candidates = still?.candidates ?? [];
 
   return (
-    <div className="glass rounded-3xl p-5 space-y-4" data-entity-card={entity.id}>
+    <div className="glass rounded-panel p-5 space-y-4" data-entity-card={entity.id}>
       <div className="flex items-center justify-between gap-3">
         <div className="flex items-baseline gap-2.5 min-w-0">
           <span className="text-lg font-extrabold tracking-tight text-stone-950 truncate">{displayText(entity.name)}</span>
@@ -3454,7 +3458,7 @@ function EntityCard({
 
       {/* Fine-tune inline form */}
       {fineTuneOpen && (
-        <div className="rounded-2xl bg-stone-900/[0.04] p-3 space-y-2 animate-rise">
+        <div className="rounded-card bg-stone-900/[0.04] p-3 space-y-2 animate-rise">
           <textarea
             rows={2}
             value={fineTuneNotes}
@@ -3472,7 +3476,7 @@ function EntityCard({
           <button
             onClick={() => void handleFineTune()}
             disabled={fineTuning || !fineTuneNotes.trim()}
-            className="flex items-center gap-1.5 text-[13px] font-bold text-white bg-stone-950 rounded-full px-4 h-8 hover:bg-stone-700 transition-[background-color,transform] duration-200 active:scale-[0.97] disabled:opacity-40"
+            className="flex items-center gap-1.5 text-[13px] font-bold key-ink rounded-key-sm px-4 h-8 transition-[background-color,transform] duration-200 active:scale-[0.97] disabled:opacity-40"
           >
             {fineTuning && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
             {fineTuning ? 'Redoing…' : 'Redo with this note'}
@@ -3492,7 +3496,7 @@ function EntityCard({
       )}
 
       {hasError && (
-        <div className="rounded-2xl bg-red-50 p-4 space-y-3">
+        <div className="rounded-card bg-red-50 p-4 space-y-3">
           <div className="text-[13px] font-semibold text-red-800 flex items-start gap-2">
             <AlertTriangle className="h-3.5 w-3.5 flex-shrink-0 mt-0.5" />
             <span>{still.error ?? 'We couldn’t make this one.'}</span>
@@ -3500,7 +3504,7 @@ function EntityCard({
           <button
             onClick={() => fileInputRef.current?.click()}
             disabled={uploading}
-            className="flex items-center gap-1.5 text-[13px] font-bold text-stone-900 bg-white border border-stone-200 rounded-full px-4 h-8 hover:border-stone-950 transition-colors disabled:opacity-50"
+            className="flex items-center gap-1.5 text-[13px] font-bold key rounded-key-sm px-4 h-8 transition-colors disabled:opacity-50"
           >
             {uploading ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Upload className="h-3.5 w-3.5" />}
             {uploading ? 'Uploading…' : 'Use my own picture'}
@@ -3518,7 +3522,7 @@ function EntityCard({
                   key={url}
                   onClick={() => onApprove(entity.id, url)}
                   aria-pressed={isSelected}
-                  className={`relative group rounded-2xl overflow-hidden aspect-square transition-[box-shadow,transform,opacity] duration-300 ease-out active:scale-[0.97] ${
+                  className={`relative group rounded-card overflow-hidden aspect-square transition-[box-shadow,transform,opacity] duration-300 ease-out active:scale-[0.97] ${
                     isSelected
                       ? 'shadow-[0_0_0_3px_#0b0b0c]'
                       : still?.selected ? 'opacity-70 hover:opacity-100' : ''
@@ -3527,7 +3531,7 @@ function EntityCard({
                   {/* eslint-disable-next-line @next/next/no-img-element */}
                   <img src={url} alt={`${entity.name}, option ${i + 1}`} loading="lazy" decoding="async" className="w-full h-full object-cover animate-develop transition-transform duration-500 ease-out group-hover:scale-[1.04]" />
                   {isSelected && (
-                    <div className="absolute top-2 right-2 h-6 w-6 flex items-center justify-center rounded-full bg-stone-950 shadow-md animate-pop">
+                    <div className="absolute top-2 right-2 h-6 w-6 flex items-center justify-center rounded-chip bg-stone-950 shadow-md animate-pop">
                       <Check className="h-3.5 w-3.5 text-white" strokeWidth={3.5} />
                     </div>
                   )}
@@ -3535,7 +3539,7 @@ function EntityCard({
               );
             })}
             {isGenerating && (
-              <div className="aspect-square rounded-2xl bg-stone-200 sheen flex items-center justify-center">
+              <div className="aspect-square rounded-card bg-stone-200 sheen flex items-center justify-center">
                 <Loader2 className="h-4 w-4 text-stone-500 animate-spin" />
               </div>
             )}
@@ -3609,7 +3613,7 @@ function InsertZoneRow({
         <button
           type="button"
           onClick={onInsert}
-          className="opacity-0 group-hover/zone:opacity-100 focus:opacity-100 transition-opacity flex items-center gap-1 px-3 h-7 rounded-full border border-dashed border-stone-300 bg-white text-xs font-bold text-stone-600 hover:text-stone-950 hover:border-stone-950"
+          className="opacity-0 group-hover/zone:opacity-100 focus:opacity-100 transition-opacity flex items-center gap-1 px-3 h-7 rounded-key-sm border border-dashed border-stone-300 bg-white text-xs font-bold text-stone-600 hover:text-stone-950 hover:border-stone-950"
         >
           <Plus className="h-3 w-3" />
           Add a frame

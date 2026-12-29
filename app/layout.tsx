@@ -25,7 +25,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
     <html lang="en" className={`${sans.variable} ${serif.variable} ${mono.variable}`}>
       <body className="min-h-screen">
         <div className="min-h-screen flex flex-col">
-          <header className="sticky top-0 z-10 bg-white border-b border-black/[0.06] px-4 sm:px-6 py-3">
+          <header className="site-header sticky top-0 z-10 px-4 sm:px-6 py-3">
             <div className="max-w-5xl mx-auto flex items-center justify-between">
               <a href="/" className="flex items-center transition-opacity duration-200 hover:opacity-60">
                 <Image
@@ -33,7 +33,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
                   alt="Loomer"
                   width={911}
                   height={443}
-                  className="h-9 sm:h-12 w-auto brightness-[1.04]"
+                  className="site-logo h-9 sm:h-12 w-auto"
                   priority
                 />
               </a>

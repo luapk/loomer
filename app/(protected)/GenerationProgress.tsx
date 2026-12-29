@@ -173,7 +173,7 @@ export function GenerationProgress({
   const left = countdown ?? estimate;
 
   return (
-    <div className="glass rounded-3xl p-6 sm:p-7 space-y-6 animate-rise" data-testid="generation-progress">
+    <div className="glass rounded-panel p-6 sm:p-7 space-y-6 animate-rise" data-testid="generation-progress">
       {/* What is happening, and the countdown for it */}
       <div className="flex items-end justify-between gap-6">
         <div className="min-w-0 space-y-1">
@@ -240,7 +240,7 @@ export function GenerationProgress({
         })}
       </ol>
 
-      <div className="flex items-center justify-between gap-4 border-t border-black/[0.06] pt-4 text-xs font-semibold text-stone-500">
+      <div className="flex items-center justify-between gap-4 border-t border-line pt-4 text-xs font-semibold text-stone-500">
         <span className="num">{formatTaken(totalElapsed)} so far</span>
         <span className="num text-stone-950" data-testid="overall-countdown">
           Ready in about {formatClock(overall)}

@@ -63,7 +63,7 @@ export function AdminGrantPanel() {
 
   if (rows === null) {
     return (
-      <div className="glass rounded-3xl p-6 flex items-center gap-2 text-xs font-medium text-stone-500">
+      <div className="glass rounded-panel p-6 flex items-center gap-2 text-xs font-medium text-stone-500">
         <Loader2 className="h-3.5 w-3.5 animate-spin" />
         Loading accounts…
       </div>
@@ -73,7 +73,7 @@ export function AdminGrantPanel() {
   return (
     <div className="space-y-2">
       {error && <p className="text-xs text-red-600">{error}</p>}
-      <div className="glass rounded-3xl divide-y divide-black/[0.06]">
+      <div className="glass rounded-panel divide-y divide-black/[0.06]">
         {rows.map((row) => (
           <div key={row.id} className="flex items-center justify-between gap-4 px-5 py-3">
             <div className="min-w-0">
@@ -98,7 +98,7 @@ export function AdminGrantPanel() {
                   type="button"
                   onClick={() => { void handleGrant(row.id); }}
                   disabled={busy === row.id}
-                  className="rounded-lg bg-stone-900 px-3 py-1.5 text-xs text-white hover:bg-stone-700 transition-colors disabled:opacity-50"
+                  className="key-ink rounded-key-sm px-3 py-1.5 text-xs font-bold"
                 >
                   {busy === row.id
                     ? <Loader2 className="h-3 w-3 animate-spin" />

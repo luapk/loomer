@@ -79,10 +79,10 @@ export function InsertFrameDialog({
   }
 
   const chipClass = (active: boolean) =>
-    `px-2.5 py-1 rounded-full text-xs border transition-colors ${
+    `px-2.5 py-1 rounded-chip text-xs border transition-colors ${
       active
-        ? 'bg-stone-900 text-white border-stone-900'
-        : 'bg-white text-stone-600 border-stone-200 hover:border-stone-400 hover:text-stone-900'
+        ? 'key-ink'
+        : 'key text-stone-600 hover:text-stone-900'
     }`;
 
   const dialog = (
@@ -92,10 +92,10 @@ export function InsertFrameDialog({
       onClick={onClose}
     >
       <div
-        className="w-full max-w-lg rounded-2xl bg-white shadow-2xl flex flex-col max-h-[85vh]"
+        className="w-full max-w-lg rounded-card bg-white shadow-2xl flex flex-col max-h-[85vh]"
         onClick={(e) => e.stopPropagation()}
       >
-        <div className="flex items-center justify-between px-5 py-4 border-b border-black/[0.06] flex-shrink-0">
+        <div className="flex items-center justify-between px-5 py-4 border-b border-line flex-shrink-0">
           <div>
             <p className="text-xl font-extrabold tracking-tight text-stone-950">New frame</p>
             <p className="text-xs font-medium text-stone-500 mt-0.5">Goes in at {String(position).padStart(2, '0')}. Everything after it moves down one.</p>
@@ -169,7 +169,7 @@ export function InsertFrameDialog({
           {error && <p className="text-xs text-red-600">{error}</p>}
         </div>
 
-        <div className="px-5 py-4 border-t border-black/[0.06] flex items-center justify-end gap-2 flex-shrink-0">
+        <div className="px-5 py-4 border-t border-line flex items-center justify-end gap-2 flex-shrink-0">
           <button type="button" onClick={onClose} className="text-xs text-stone-500 hover:text-stone-900 transition-colors px-3 py-2">
             Cancel
           </button>

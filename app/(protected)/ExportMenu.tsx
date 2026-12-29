@@ -32,7 +32,7 @@ export function ExportMenu({ storyboardId }: Props) {
       <button
         type="button"
         onClick={() => setOpen((v) => !v)}
-        className="flex items-center gap-1.5 h-8 px-3.5 rounded-full border border-stone-200 bg-white text-[13px] font-semibold text-stone-950 hover:border-stone-950 active:scale-[0.97] transition-[border-color,transform] duration-200"
+        className="flex items-center gap-1.5 h-8 px-3.5 key rounded-key-sm text-[13px] font-semibold active:scale-[0.97] transition-[border-color,transform] duration-200"
       >
         <Download className="h-3.5 w-3.5" />
         Export PDF
@@ -40,7 +40,7 @@ export function ExportMenu({ storyboardId }: Props) {
       </button>
 
       {open && (
-        <div className="absolute left-0 top-10 z-50 w-64 rounded-2xl border border-black/[0.06] bg-white shadow-2xl py-1.5 animate-pop origin-top-left">
+        <div className="absolute left-0 top-10 z-50 w-64 rounded-card border border-line bg-white shadow-2xl py-1.5 animate-pop origin-top-left">
           {LAYOUTS.map((l) => (
             <button
               key={l.key}

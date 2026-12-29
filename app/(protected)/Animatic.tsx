@@ -538,7 +538,7 @@ export function Animatic({
 
   if (!shots || shots.length === 0) {
     return (
-      <div className="glass rounded-2xl p-10 text-center text-stone-400">
+      <div className="glass rounded-card p-10 text-center text-stone-400">
         <p className="text-sm">No shots to play. Generate a storyboard first.</p>
       </div>
     );
@@ -557,7 +557,7 @@ export function Animatic({
       )}
 
       {/* Player card */}
-      <div className="glass rounded-2xl overflow-hidden">
+      <div className="glass rounded-card overflow-hidden">
         {/* Frame area */}
         <div className="relative w-full aspect-video bg-stone-900 select-none">
           {frameUrl ? (
@@ -643,7 +643,7 @@ export function Animatic({
           )}
 
           {/* Shot counter — top-right corner */}
-          <div className="absolute top-3 right-3 bg-black/65 backdrop-blur-sm rounded-full px-3 py-1.5">
+          <div className="absolute top-3 right-3 bg-black/65 backdrop-blur-sm rounded-chip px-3 py-1.5">
             <span
               style={{ fontSize: 12, fontWeight: 700, letterSpacing: '-0.005em', fontVariantNumeric: 'tabular-nums' }}
               className="text-white"
@@ -713,8 +713,8 @@ export function Animatic({
             onClick={() => setDissolve((v) => !v)}
             className={`h-8 px-2.5 flex items-center gap-1.5 rounded-lg border transition-colors ${
               dissolve
-                ? 'bg-stone-900 text-white border-stone-900'
-                : 'bg-white text-stone-500 border-stone-200 hover:border-stone-400'
+                ? 'key-ink'
+                : 'key text-stone-500'
             }`}
             style={{ fontSize: 12, fontWeight: 700, letterSpacing: '-0.005em', fontVariantNumeric: 'tabular-nums' }}
             title="Cross-dissolve between shots"
@@ -743,8 +743,8 @@ export function Animatic({
                 disabled={audioUploading}
                 className={`h-8 px-2.5 flex items-center gap-1.5 rounded-lg border transition-colors ${
                   audioUrl
-                    ? 'bg-stone-900 text-white border-stone-900'
-                    : 'bg-white text-stone-500 border-stone-200 hover:border-stone-400'
+                    ? 'key-ink'
+                    : 'key text-stone-500'
                 }`}
                 style={{ fontSize: 12, fontWeight: 700, letterSpacing: '-0.005em', fontVariantNumeric: 'tabular-nums' }}
                 title={audioUrl ? 'Replace music track' : 'Add music track'}

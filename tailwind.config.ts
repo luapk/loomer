@@ -21,6 +21,8 @@ const config: Config = {
         tick: 'tick 0.28s cubic-bezier(0.22, 1, 0.36, 1) both',
       },
       colors: {
+        // A hairline between things. A token, so each theme sets its own.
+        line: 'var(--line)',
         cream: {
           50: '#fdf9f3',
           100: '#faf3e7',
@@ -36,6 +38,14 @@ const config: Config = {
           100: '#e1ebf7',
           200: '#c3d7ef',
         },
+      },
+      // Corners are tokens (app/globals.css), so a theme can change the shape.
+      borderRadius: {
+        panel: 'var(--r-panel)',
+        card: 'var(--r-card)',
+        key: 'var(--r-key)',
+        'key-sm': 'var(--r-key-sm)',
+        chip: 'var(--r-chip)',
       },
       backdropBlur: {
         xs: '2px',

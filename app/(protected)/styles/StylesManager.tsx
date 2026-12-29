@@ -112,7 +112,7 @@ export function StylesManager({ maxStyles, maxImages }: { maxStyles: number; max
 
   if (styles === null) {
     return (
-      <div className="glass rounded-3xl p-8 flex items-center gap-2 text-xs font-medium text-stone-500">
+      <div className="glass rounded-panel p-8 flex items-center gap-2 text-xs font-medium text-stone-500">
         <Loader2 className="h-3.5 w-3.5 animate-spin" />
         Loading styles…
       </div>
@@ -127,7 +127,7 @@ export function StylesManager({ maxStyles, maxImages }: { maxStyles: number; max
 
       {/* Saved styles */}
       {styles.length === 0 && !creating ? (
-        <div className="glass rounded-3xl p-12 text-center">
+        <div className="glass rounded-panel p-12 text-center">
           <Upload className="h-8 w-8 text-stone-300 mx-auto mb-3" />
           <p className="text-sm text-stone-500">No styles yet. Add one below.</p>
           <p className="text-xs font-medium text-stone-500 mt-1">
@@ -137,7 +137,7 @@ export function StylesManager({ maxStyles, maxImages }: { maxStyles: number; max
       ) : (
         <div className="space-y-3">
           {styles.map((style) => (
-            <div key={style.id} className="glass rounded-3xl p-5 space-y-3">
+            <div key={style.id} className="glass rounded-panel p-5 space-y-3">
               <div className="flex items-start justify-between gap-3">
                 <input
                   defaultValue={style.name}
@@ -193,7 +193,7 @@ export function StylesManager({ maxStyles, maxImages }: { maxStyles: number; max
                       type="button"
                       onClick={() => { void removeImage(style.id, url); }}
                       title="Remove image"
-                      className="absolute top-1 right-1 h-5 w-5 rounded-full bg-white/90 flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity hover:text-red-600"
+                      className="absolute top-1 right-1 h-5 w-5 rounded-chip bg-white/90 flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity hover:text-red-600"
                     >
                       <X className="h-3 w-3" />
                     </button>
@@ -244,7 +244,7 @@ export function StylesManager({ maxStyles, maxImages }: { maxStyles: number; max
 
       {/* Create */}
       {creating ? (
-        <div className="glass rounded-3xl p-5 space-y-4">
+        <div className="glass rounded-panel p-5 space-y-4">
           <div className="space-y-1.5">
             <label className="text-sm font-extrabold tracking-tight text-stone-950">Style name</label>
             <input
@@ -281,7 +281,7 @@ export function StylesManager({ maxStyles, maxImages }: { maxStyles: number; max
                     <button
                       type="button"
                       onClick={() => setNewFiles((prev) => prev.filter((_, j) => j !== i))}
-                      className="absolute top-1 right-1 h-5 w-5 rounded-full bg-white/90 flex items-center justify-center hover:text-red-600 transition-colors"
+                      className="absolute top-1 right-1 h-5 w-5 rounded-chip bg-white/90 flex items-center justify-center hover:text-red-600 transition-colors"
                     >
                       <X className="h-3 w-3" />
                     </button>
@@ -314,7 +314,7 @@ export function StylesManager({ maxStyles, maxImages }: { maxStyles: number; max
               type="button"
               onClick={() => { void createStyle(); }}
               disabled={saving}
-              className="rounded-lg bg-stone-900 px-4 py-2 text-xs text-white hover:bg-stone-700 transition-colors disabled:opacity-50 flex items-center gap-2"
+              className="key-ink rounded-key-sm px-4 py-2 text-xs font-bold flex items-center gap-2"
             >
               {saving && <Loader2 className="h-3 w-3 animate-spin" />}
               Save style
@@ -334,7 +334,7 @@ export function StylesManager({ maxStyles, maxImages }: { maxStyles: number; max
           onClick={() => setCreating(true)}
           disabled={atCap}
           title={atCap ? `You can save up to ${maxStyles} styles` : undefined}
-          className="w-full rounded-2xl border border-dashed border-stone-300 py-4 text-sm text-stone-500 hover:border-stone-400 hover:text-stone-800 transition-colors disabled:opacity-40 disabled:cursor-not-allowed flex items-center justify-center gap-2"
+          className="w-full rounded-card border border-dashed border-stone-300 py-4 text-sm text-stone-500 hover:border-stone-400 hover:text-stone-800 transition-colors disabled:opacity-40 disabled:cursor-not-allowed flex items-center justify-center gap-2"
         >
           <Plus className="h-4 w-4" />
           {atCap ? `${maxStyles} of ${maxStyles} styles saved` : 'New style'}

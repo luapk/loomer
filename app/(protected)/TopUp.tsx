@@ -161,7 +161,7 @@ export function TopUpPacks({
   return (
     <div className="space-y-3" data-testid="top-up-packs">
       {!canBuy && (
-        <p className="rounded-2xl bg-amber-100/80 px-4 py-3 text-sm font-medium text-amber-950" data-testid="top-up-off">
+        <p className="rounded-card bg-amber-100/80 px-4 py-3 text-sm font-medium text-amber-950" data-testid="top-up-off">
           Card payments aren&rsquo;t switched on yet. Ask Paul for credits in the meantime.
         </p>
       )}
@@ -179,7 +179,7 @@ export function TopUpPacks({
               disabled={!canBuy || busy !== null}
               data-testid={`pack-${pack.id}`}
               data-picked={picked}
-              className={`group relative rounded-3xl bg-white text-left transition-all duration-200 disabled:cursor-not-allowed disabled:opacity-50 enabled:hover:-translate-y-0.5 enabled:active:translate-y-0 ${compact ? 'p-4' : 'p-5'} ${
+              className={`group relative rounded-panel bg-white text-left transition-all duration-200 disabled:cursor-not-allowed disabled:opacity-50 enabled:hover:-translate-y-0.5 enabled:active:translate-y-0 ${compact ? 'p-4' : 'p-5'} ${
                 picked
                   ? 'shadow-[inset_0_0_0_2px_#0b0b0c,0_18px_40px_-28px_rgba(11,11,12,0.5)]'
                   : 'shadow-[inset_0_0_0_1px_rgba(11,11,12,0.1)] enabled:hover:shadow-[inset_0_0_0_1px_rgba(11,11,12,0.3)]'

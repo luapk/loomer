@@ -66,7 +66,7 @@ export default async function BillingPage() {
       </div>
 
       {/* Balance */}
-      <div className="glass rounded-3xl p-6">
+      <div className="glass rounded-panel p-6">
         {isAdmin ? (
           <>
             <p className="eyebrow">Balance</p>
@@ -99,7 +99,7 @@ export default async function BillingPage() {
       {/* What things cost */}
       <div className="space-y-3">
         <h2 className="text-xl font-extrabold tracking-tight text-stone-950">What things cost</h2>
-        <div className="glass rounded-3xl divide-y divide-black/[0.06]">
+        <div className="glass rounded-panel divide-y divide-black/[0.06]">
           {imageModels.map(({ id: model, label, description, credits: cost }) => (
             <div key={model} className="flex items-center justify-between gap-4 px-5 py-3" data-testid={`price-${model}`}>
               <span className="min-w-0">
@@ -147,11 +147,11 @@ export default async function BillingPage() {
       <div className="space-y-3">
         <h2 className="text-xl font-extrabold tracking-tight text-stone-950">History</h2>
         {entries.length === 0 ? (
-          <div className="glass rounded-3xl p-8 text-center">
+          <div className="glass rounded-panel p-8 text-center">
             <p className="text-sm font-medium text-stone-500">Nothing yet.</p>
           </div>
         ) : (
-          <div className="glass rounded-3xl divide-y divide-black/[0.06]">
+          <div className="glass rounded-panel divide-y divide-black/[0.06]">
             {entries.map((entry) => (
               <div key={entry.id} className="flex items-center justify-between gap-4 px-5 py-3">
                 <div className="min-w-0">

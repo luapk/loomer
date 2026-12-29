@@ -48,7 +48,7 @@ function LoginForm() {
   return (
     <div className="min-h-screen flex items-center justify-center px-4">
       <div className="w-full max-w-sm">
-        <div className="glass rounded-3xl p-8 sm:p-10 animate-pop">
+        <div className="glass rounded-panel p-8 sm:p-10 animate-pop">
           <h1 className="display text-4xl text-stone-900">
             {mode === 'signin' ? <>Welcome <span className="accent-serif">back.</span></> : <>Let&rsquo;s get you <span className="accent-serif">rolling.</span></>}
           </h1>
@@ -62,7 +62,7 @@ function LoginForm() {
               placeholder="Email"
               value={email}
               onChange={(e) => setEmail(e.target.value)}
-              className="w-full rounded-2xl border border-stone-200 bg-white px-4 py-3 text-sm font-medium text-stone-900 placeholder:text-stone-400 placeholder:font-normal hover:border-stone-300 focus:border-stone-900 focus:shadow-[0_0_0_4px_rgba(11,11,12,0.06)] focus:outline-none transition-[border-color,box-shadow] duration-200"
+              className="w-full rounded-card border border-stone-200 bg-white px-4 py-3 text-sm font-medium text-stone-900 placeholder:text-stone-400 placeholder:font-normal hover:border-stone-300 focus:border-stone-900 focus:shadow-[0_0_0_4px_rgba(11,11,12,0.06)] focus:outline-none transition-[border-color,box-shadow] duration-200"
               autoFocus
               autoComplete="email"
               required
@@ -72,7 +72,7 @@ function LoginForm() {
               placeholder={mode === 'signup' ? 'Password (min 8 characters)' : 'Password'}
               value={password}
               onChange={(e) => setPassword(e.target.value)}
-              className="w-full rounded-2xl border border-stone-200 bg-white px-4 py-3 text-sm font-medium text-stone-900 placeholder:text-stone-400 placeholder:font-normal hover:border-stone-300 focus:border-stone-900 focus:shadow-[0_0_0_4px_rgba(11,11,12,0.06)] focus:outline-none transition-[border-color,box-shadow] duration-200"
+              className="w-full rounded-card border border-stone-200 bg-white px-4 py-3 text-sm font-medium text-stone-900 placeholder:text-stone-400 placeholder:font-normal hover:border-stone-300 focus:border-stone-900 focus:shadow-[0_0_0_4px_rgba(11,11,12,0.06)] focus:outline-none transition-[border-color,box-shadow] duration-200"
               autoComplete={mode === 'signin' ? 'current-password' : 'new-password'}
               minLength={mode === 'signup' ? 8 : undefined}
               required
@@ -83,7 +83,7 @@ function LoginForm() {
                 placeholder="Invite code"
                 value={inviteCode}
                 onChange={(e) => setInviteCode(e.target.value)}
-                className="w-full rounded-2xl border border-stone-200 bg-white px-4 py-3 text-sm font-medium text-stone-900 placeholder:text-stone-400 placeholder:font-normal hover:border-stone-300 focus:border-stone-900 focus:shadow-[0_0_0_4px_rgba(11,11,12,0.06)] focus:outline-none transition-[border-color,box-shadow] duration-200"
+                className="w-full rounded-card border border-stone-200 bg-white px-4 py-3 text-sm font-medium text-stone-900 placeholder:text-stone-400 placeholder:font-normal hover:border-stone-300 focus:border-stone-900 focus:shadow-[0_0_0_4px_rgba(11,11,12,0.06)] focus:outline-none transition-[border-color,box-shadow] duration-200"
                 required
               />
             )}

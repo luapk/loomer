@@ -97,7 +97,7 @@ export function BuyCredits({ configured, balance, perImage }: {
   return (
     <div className="space-y-3">
       {notice && (
-        <div className="rounded-2xl bg-emerald-50 px-4 py-3 flex items-start gap-2 animate-rise" data-testid="purchase-notice" role="status">
+        <div className="rounded-card bg-emerald-50 px-4 py-3 flex items-start gap-2 animate-rise" data-testid="purchase-notice" role="status">
           <Check className="h-4 w-4 text-emerald-700 flex-shrink-0 mt-0.5" strokeWidth={3} />
           <p className="text-sm font-semibold text-stone-800">{notice}</p>
         </div>
@@ -108,7 +108,7 @@ export function BuyCredits({ configured, balance, perImage }: {
       {error && <p className="text-xs font-medium text-red-600" role="alert">{error}</p>}
 
       {/* Auto top-up */}
-      <div className="glass rounded-3xl p-5 space-y-2">
+      <div className="glass rounded-panel p-5 space-y-2">
         <div className="flex items-center justify-between gap-3">
           <div>
             <p className="text-sm font-bold text-stone-950">Automatic top-up</p>
@@ -132,7 +132,7 @@ export function BuyCredits({ configured, balance, perImage }: {
             value={autoPack ?? ''}
             onChange={(e) => { void saveAutoReload(e.target.value || null); }}
             disabled={!configured || savingAuto}
-            className="rounded-full border border-stone-200 bg-white px-4 py-2 text-sm font-semibold disabled:opacity-50"
+            className="key rounded-key-sm px-4 py-2 text-sm font-semibold disabled:opacity-50"
           >
             <option value="">Off</option>
             {packs.map((pack) => (
@@ -151,7 +151,7 @@ export function BuyCredits({ configured, balance, perImage }: {
                 value={threshold}
                 onChange={(e) => setThreshold(Number(e.target.value))}
                 onBlur={() => { void saveAutoReload(autoPack, threshold); }}
-                className="w-20 rounded-full border border-stone-200 px-3 py-1 text-xs font-semibold tabular-nums"
+                className="w-20 rounded-chip border border-stone-200 px-3 py-1 text-xs font-semibold tabular-nums"
               />
               credits
             </label>

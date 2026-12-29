@@ -159,7 +159,7 @@ export function VoiceOverPanel({
       </div>
 
       {!configured && (
-        <div className="rounded-2xl bg-amber-100/80 px-3 py-2 flex items-start gap-2">
+        <div className="rounded-card bg-amber-100/80 px-3 py-2 flex items-start gap-2">
           <AlertTriangle className="h-3.5 w-3.5 text-amber-600 flex-shrink-0 mt-0.5" />
           <p className="text-xs text-amber-900">
             Voice-over isn&rsquo;t switched on for this account yet. You can pick a voice, but nothing will play.
@@ -187,7 +187,7 @@ export function VoiceOverPanel({
           type="button"
           onClick={() => { void generate(false); }}
           disabled={busy}
-          className="rounded-lg bg-stone-900 px-4 py-2 text-xs text-white hover:bg-stone-700 transition-colors disabled:opacity-50 flex items-center gap-2"
+          className="key-ink rounded-key-sm px-4 py-2 text-xs font-bold flex items-center gap-2"
         >
           {busy ? <Loader2 className="h-3 w-3 animate-spin" /> : <Mic className="h-3 w-3" />}
           {done > 0 ? 'Update voice-over' : 'Record voice-over'}
@@ -217,7 +217,7 @@ export function VoiceOverPanel({
               <button
                 type="button"
                 onClick={() => toggle(vo)}
-                className="h-7 w-7 rounded-full bg-stone-900 text-white flex items-center justify-center flex-shrink-0 hover:bg-stone-700 transition-colors"
+                className="h-7 w-7 key-ink rounded-key-sm flex items-center justify-center flex-shrink-0 transition-colors"
                 title={playing === vo.shot_number ? 'Pause' : 'Play'}
               >
                 {playing === vo.shot_number

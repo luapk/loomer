@@ -258,9 +258,9 @@ export function FrameEditor({
         role="dialog"
         aria-modal="true"
         aria-label={`Edit shot ${pad(n)}`}
-        className="w-full max-w-5xl max-h-[92vh] rounded-3xl bg-white shadow-2xl flex flex-col overflow-hidden animate-pop"
+        className="w-full max-w-5xl max-h-[92vh] rounded-panel bg-white shadow-2xl flex flex-col overflow-hidden animate-pop"
       >
-        <div className="flex items-center justify-between gap-4 px-6 py-4 border-b border-black/[0.06] flex-shrink-0">
+        <div className="flex items-center justify-between gap-4 px-6 py-4 border-b border-line flex-shrink-0">
           <div className="min-w-0 flex items-center gap-4">
             <span className="disc h-12 min-w-[3rem] px-3 text-lg" aria-hidden>{shot.shot_label ?? pad(n)}</span>
             <div className="min-w-0">
@@ -275,7 +275,7 @@ export function FrameEditor({
             aria-label="Close"
             disabled={busy !== null}
             onClick={() => setOpen(false)}
-            className="h-9 w-9 flex items-center justify-center rounded-full text-stone-500 hover:bg-stone-900/[0.06] hover:text-stone-950 transition-colors disabled:opacity-40"
+            className="h-9 w-9 flex items-center justify-center rounded-key-sm text-stone-500 hover:bg-stone-900/[0.06] hover:text-stone-950 transition-colors disabled:opacity-40"
           >
             <X className="h-4 w-4" />
           </button>
@@ -283,8 +283,8 @@ export function FrameEditor({
 
         <div className="grid md:grid-cols-[minmax(0,1.05fr)_minmax(0,1fr)] flex-1 min-h-0">
           {/* ── The frame, and the cuts either side of it ── */}
-          <div className="p-6 space-y-5 overflow-y-auto bg-[var(--paper-warm)] border-r border-black/[0.06]">
-            <div className="relative rounded-2xl overflow-hidden bg-stone-200" style={{ aspectRatio: frameAspect }}>
+          <div className="p-6 space-y-5 overflow-y-auto bg-[var(--paper-warm)] border-r border-line">
+            <div className="relative rounded-card overflow-hidden bg-stone-200" style={{ aspectRatio: frameAspect }}>
               {frame?.url ? (
                 // eslint-disable-next-line @next/next/no-img-element
                 <img key={frame.url} src={frame.url} alt={`Shot ${pad(n)} as rendered`} className="h-full w-full object-cover animate-develop" />
@@ -319,7 +319,7 @@ export function FrameEditor({
                 value={prompt}
                 onChange={(e) => setPrompt(e.target.value)}
                 data-testid="frame-prompt"
-                className="w-full text-[13px] rounded-2xl border border-stone-200 bg-white px-3.5 py-3 resize-y focus:outline-none focus:border-stone-950 transition-colors text-stone-900 leading-relaxed"
+                className="w-full text-[13px] rounded-card border border-stone-200 bg-white px-3.5 py-3 resize-y focus:outline-none focus:border-stone-950 transition-colors text-stone-900 leading-relaxed"
               />
               {gaps.stillNamed.length > 0 && (
                 <p className="mt-2 text-[13px] font-semibold text-amber-800 flex gap-1.5 animate-rise" data-testid="prompt-gap">
@@ -337,7 +337,7 @@ export function FrameEditor({
 
             {/* A variation that only exists in the picture */}
             {unkept.length > 0 && kept === null && (
-              <div className="rounded-2xl bg-amber-100/80 p-4 space-y-3 animate-rise" data-testid="unkept-note">
+              <div className="rounded-card bg-amber-100/80 p-4 space-y-3 animate-rise" data-testid="unkept-note">
                 <p className="text-[13px] font-medium text-amber-950">
                   <strong>This render used {unkept.map((v) => v.label).join(' + ')}</strong> as a one-off.
                   The shot is still {scaleName(shot.grammar.scale)}, {shot.grammar.angle}, so the next plain re-render goes back to that.
@@ -349,7 +349,7 @@ export function FrameEditor({
               </div>
             )}
             {kept !== null && (
-              <div className="rounded-2xl bg-emerald-100/80 p-4 text-[13px] text-emerald-950 animate-pop" data-testid="kept-note">
+              <div className="rounded-card bg-emerald-100/80 p-4 text-[13px] text-emerald-950 animate-pop" data-testid="kept-note">
                 <p className="font-bold flex items-center gap-1.5"><Check className="h-3.5 w-3.5" strokeWidth={3.5} /> Saved to the board.</p>
                 {kept.length > 0 && <p className="mt-1 font-medium">{kept.join(' · ')}</p>}
               </div>
@@ -445,7 +445,7 @@ export function FrameEditor({
                     <span
                       role="radiogroup"
                       aria-label={`Size of ${shortName(name)}`}
-                      className="inline-flex rounded-full bg-stone-100 p-0.5"
+                      className="seg !gap-0 !p-0.5"
                     >
                       {SIZE_CHOICES.map(({ step, label }) => {
                         const on = (sizes[id] ?? null) === step;
@@ -461,9 +461,7 @@ export function FrameEditor({
                               return next;
                             })}
                             data-testid={`size-${id}-${step ?? 'as-written'}`}
-                            className={`rounded-full px-2.5 py-1 text-xs font-bold transition-colors duration-200 ${
-                              on ? 'bg-stone-950 text-white shadow-sm' : 'text-stone-600 hover:text-stone-950'
-                            }`}
+                            className="seg-item px-2.5 py-1 text-xs font-bold"
                           >
                             {label}
                           </button>
@@ -485,7 +483,7 @@ export function FrameEditor({
               <p className="text-[13px] text-stone-500 mb-3">
                 Pick up to {MAX_VARIATIONS}. They shape this render only. Like the result? You can keep it.
               </p>
-              <div className="inline-flex gap-1 rounded-full bg-stone-900/[0.06] p-1" role="tablist" aria-label="What to direct">
+              <div className="seg" role="tablist" aria-label="What to direct">
                 {VARIATION_SECTIONS.map((name) => {
                   const chosen = selected.filter((id) =>
                     SHOT_VARIATION_GROUPS.some((g) => g.section === name && g.id === findVariation(id)?.group)).length;
@@ -498,9 +496,7 @@ export function FrameEditor({
                       aria-selected={active}
                       onClick={() => setSection(name)}
                       data-testid={`direct-${name.toLowerCase()}`}
-                      className={`flex items-center gap-1.5 h-8 px-3.5 rounded-full text-[13px] font-bold transition-[background-color,color,box-shadow] duration-200 ${
-                        active ? 'bg-white text-stone-950 shadow-sm' : 'text-stone-500 hover:text-stone-950'
-                      }`}
+                      className="seg-item flex items-center gap-1.5 h-8 px-3.5 text-[13px] font-bold"
                     >
                       {name}
                       {chosen > 0 && <span className="disc h-[18px] min-w-[18px] px-1 text-[10px] animate-pop">{chosen}</span>}
@@ -528,12 +524,12 @@ export function FrameEditor({
                         title={v.prompt}
                         onClick={() => toggleVariation(v.id)}
                         data-testid={`variation-${v.id}`}
-                        className={`px-3.5 h-8 rounded-full text-[13px] font-semibold border transition-[background-color,border-color,color,transform] duration-200 ease-out active:scale-95 ${
+                        className={`px-3.5 h-8 rounded-key-sm text-[13px] font-semibold border transition-[background-color,border-color,color,transform] duration-200 ease-out active:scale-95 ${
                           active
-                            ? 'bg-stone-950 text-white border-stone-950'
+                            ? 'key-ink'
                             : blocked
-                              ? 'bg-white text-stone-300 border-stone-100 cursor-not-allowed'
-                              : 'bg-white text-stone-800 border-stone-200 hover:border-stone-950'
+                              ? 'key cursor-not-allowed'
+                              : 'key'
                         }`}
                       >
                         {v.label}
@@ -546,7 +542,7 @@ export function FrameEditor({
           </div>
         </div>
 
-        <div className="flex items-center gap-4 px-6 py-4 border-t border-black/[0.06] flex-shrink-0">
+        <div className="flex items-center gap-4 px-6 py-4 border-t border-line flex-shrink-0">
           <p className="flex-1 min-w-0 text-[13px] font-semibold text-stone-600 truncate">
             {error ? <span className="text-red-700">{error}</span>
               : summary.length > 0 ? <>Next render: <span className="text-stone-950">{summary.join(' · ')}</span></>
@@ -569,7 +565,7 @@ export function FrameEditor({
         title="Edit this frame"
         onClick={() => setOpen(true)}
         data-testid={`edit-frame-${n}`}
-        className="h-8 w-8 p-0 flex items-center justify-center rounded-full bg-white/90 backdrop-blur shadow-sm hover:bg-white hover:scale-110 active:scale-95 transition-transform duration-200"
+        className="h-8 w-8 p-0 flex items-center justify-center rounded-key-sm bg-white/90 backdrop-blur shadow-sm hover:bg-white hover:scale-110 active:scale-95 transition-transform duration-200"
       >
         {busy === 'render' ? (
           <Loader2 className="h-3.5 w-3.5 animate-spin text-stone-900" />
@@ -601,7 +597,7 @@ function Tile({
   const body = (
     <>
       <span
-        className={`relative block h-[76px] w-[76px] rounded-2xl overflow-hidden transition-[box-shadow,opacity,filter,transform] duration-300 ease-out ${
+        className={`relative block h-[76px] w-[76px] rounded-card overflow-hidden transition-[box-shadow,opacity,filter,transform] duration-300 ease-out ${
           on && !noStill && !fixed ? 'shadow-[0_0_0_3px_#0b0b0c]' : ''
         } ${on || fixed ? '' : 'opacity-50 grayscale hover:opacity-80 hover:grayscale-0'}`}
       >
@@ -615,7 +611,7 @@ function Tile({
           </span>
         )}
         {on && !fixed && !noStill && (
-          <span className="absolute top-1.5 right-1.5 h-5 w-5 rounded-full bg-stone-950 text-white flex items-center justify-center animate-pop">
+          <span className="absolute top-1.5 right-1.5 h-5 w-5 key-ink rounded-chip flex items-center justify-center animate-pop">
             <Check className="h-3 w-3" strokeWidth={3.5} />
           </span>
         )}
@@ -636,7 +632,7 @@ function Tile({
       onClick={onToggle}
       data-testid={testId}
       data-on={on && !noStill}
-      className="block rounded-2xl active:scale-95 transition-transform duration-200 disabled:cursor-not-allowed"
+      className="block rounded-card active:scale-95 transition-transform duration-200 disabled:cursor-not-allowed"
     >
       {body}
     </button>

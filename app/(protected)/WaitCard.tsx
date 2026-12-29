@@ -44,7 +44,7 @@ export function WaitCard({ estimate }: Props) {
   }, [order.length]);
 
   return (
-    <div className="rounded-3xl bg-stone-950 text-white px-6 py-5 space-y-4 animate-rise [animation-delay:120ms]">
+    <div className="rounded-panel bg-stone-950 text-white px-6 py-5 space-y-4 animate-rise [animation-delay:120ms]">
       <div className="flex items-center gap-3">
         <Coffee className="h-5 w-5 flex-shrink-0 text-white/70" strokeWidth={2.2} />
         <p className="text-sm font-bold">{estimate} <span className="font-medium text-white/60">We&rsquo;ll keep going while you&rsquo;re away.</span></p>

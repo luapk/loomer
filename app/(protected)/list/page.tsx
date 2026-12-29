@@ -79,7 +79,7 @@ export default async function ListPage() {
       </div>
 
       {storyboards.length === 0 ? (
-        <div className="glass rounded-3xl p-12 text-center">
+        <div className="glass rounded-panel p-12 text-center">
           <FilmIcon className="h-8 w-8 text-stone-300 mx-auto mb-3" />
           <p className="text-lg font-extrabold tracking-tight text-stone-950">No boards yet</p>
           <p className="text-sm text-stone-500 mt-1">Paste a script and you&rsquo;ll have one in minutes.</p>
@@ -98,7 +98,7 @@ export default async function ListPage() {
             return (
               // On a phone the name gets the full width and the actions sit
               // beneath it; side by side they squeezed the name to a letter.
-              <div key={sb.id} className="group glass lift rounded-3xl p-5 flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+              <div key={sb.id} className="group glass lift rounded-panel p-5 flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
                 <div className="min-w-0 flex-1">
                   <div className="flex items-center gap-1 min-w-0">
                     <h3 className="text-xl font-extrabold tracking-tight text-stone-950 truncate" title={sb.title}>{name}</h3>

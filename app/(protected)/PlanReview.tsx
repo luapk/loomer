@@ -63,7 +63,7 @@ export function PlanReview({
 
   return (
     <div className="space-y-5" data-testid="plan-review">
-      <div className="glass rounded-3xl p-6 sm:p-7 space-y-5 animate-rise">
+      <div className="glass rounded-panel p-6 sm:p-7 space-y-5 animate-rise">
         <div className="flex items-start justify-between gap-4">
           <div>
             <p className="display text-3xl text-stone-950">Meet your <span className="accent-serif">cast.</span></p>
@@ -118,7 +118,7 @@ export function PlanReview({
               {list.map((entity) => {
                 const isEditing = editing === entity.id;
                 return (
-                  <div key={entity.id} className="rounded-2xl border border-black/[0.07] bg-white p-3 space-y-2" data-entity={entity.id}>
+                  <div key={entity.id} className="rounded-card border border-line bg-white p-3 space-y-2" data-entity={entity.id}>
                     <div className="flex items-center justify-between gap-2">
                       <span className="font-mono text-xs font-bold text-stone-950">{entity.id}</span>
                       {isEditing ? (
@@ -126,7 +126,7 @@ export function PlanReview({
                           <button
                             type="button"
                             aria-label={`Save ${entity.id}`}
-                            className="h-6 w-6 flex items-center justify-center rounded-full text-emerald-700 hover:bg-emerald-50"
+                            className="h-6 w-6 flex items-center justify-center rounded-chip text-emerald-700 hover:bg-emerald-50"
                             onClick={() => {
                               setDraft((d) => replaceEntityBody(d, entity.id, buffer));
                               setEditing(null);
@@ -137,7 +137,7 @@ export function PlanReview({
                           <button
                             type="button"
                             aria-label={`Discard changes to ${entity.id}`}
-                            className="h-6 w-6 flex items-center justify-center rounded-full text-stone-500 hover:bg-stone-900/[0.06]"
+                            className="h-6 w-6 flex items-center justify-center rounded-chip text-stone-500 hover:bg-stone-900/[0.06]"
                             onClick={() => setEditing(null)}
                           >
                             <X className="h-3.5 w-3.5" />
@@ -148,7 +148,7 @@ export function PlanReview({
                           type="button"
                           aria-label={`Edit ${entity.id}`}
                           disabled={editing !== null || saving}
-                          className="h-6 w-6 flex items-center justify-center rounded-full text-stone-500 hover:bg-stone-900/[0.06] hover:text-stone-700 disabled:opacity-40"
+                          className="h-6 w-6 flex items-center justify-center rounded-chip text-stone-500 hover:bg-stone-900/[0.06] hover:text-stone-700 disabled:opacity-40"
                           onClick={() => { setBuffer(entity.body); setEditing(entity.id); }}
                         >
                           <Pencil className="h-3.5 w-3.5" />
@@ -179,7 +179,7 @@ export function PlanReview({
       {shots.length > 0 && (
         <section className="space-y-2">
           <h3 className="text-xl font-extrabold tracking-tight text-stone-950">The plan</h3>
-          <div className="rounded-2xl border border-black/[0.07] bg-white overflow-x-auto">
+          <div className="rounded-card border border-line bg-white overflow-x-auto">
             <table className="w-full text-[13px]">
               <thead className="text-stone-500 text-left">
                 <tr>
@@ -192,7 +192,7 @@ export function PlanReview({
               </thead>
               <tbody>
                 {shots.map((shot) => (
-                  <tr key={shot.number} className="border-t border-black/[0.06] text-stone-700">
+                  <tr key={shot.number} className="border-t border-line text-stone-700">
                     <td className="px-3 py-2"><span className="disc disc-ring h-7 min-w-[1.75rem] px-1.5 text-[11px]">{String(shot.number).padStart(2, '0')}</span></td>
                     <td className="px-3 py-2">{shot.scale}</td>
                     <td className="px-3 py-2">{displayText(shot.camera)}</td>

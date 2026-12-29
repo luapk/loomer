@@ -54,14 +54,14 @@ export function NavMenu({ email, isAdmin }: { email: string; isAdmin: boolean })
         onClick={() => setOpen((prev) => !prev)}
         aria-label={open ? 'Close menu' : 'Open menu'}
         aria-expanded={open}
-        className="h-10 w-10 rounded-full bg-white shadow-sm border border-black/[0.08] flex items-center justify-center text-stone-950 hover:scale-105 active:scale-95 transition-transform duration-200"
+        className="key h-11 w-11 rounded-key flex items-center justify-center"
       >
         {open ? <X className="h-4 w-4" /> : <Menu className="h-4 w-4" />}
       </button>
 
       {open && (
-        <div className="absolute right-0 mt-2 w-64 rounded-3xl bg-white shadow-2xl border border-black/[0.06] overflow-hidden animate-pop origin-top-right">
-          <div className="px-4 py-3 border-b border-black/[0.06]">
+        <div className="menu-sheet absolute right-0 mt-2 w-64 rounded-card overflow-hidden animate-pop origin-top-right">
+          <div className="px-4 py-3 border-b border-line">
             <p className="text-[13px] font-bold text-stone-950 truncate">{email}</p>
             <p className="text-xs font-medium text-stone-500 mt-0.5 tabular-nums">
               {isAdmin
@@ -84,7 +84,7 @@ export function NavMenu({ email, isAdmin }: { email: string; isAdmin: boolean })
             ))}
           </nav>
 
-          <div className="border-t border-black/[0.06] py-1">
+          <div className="border-t border-line py-1">
             <button
               type="button"
               onClick={async () => {

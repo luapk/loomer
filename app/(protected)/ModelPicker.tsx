@@ -74,7 +74,7 @@ export function ModelPicker({
     // cards beneath it, and on a phone it ran off the screen.
     <div
       ref={root}
-      className={`overflow-hidden rounded-2xl border bg-white transition-[border-color,box-shadow] duration-200 sm:max-w-md ${
+      className={`overflow-hidden rounded-card border bg-white transition-[border-color,box-shadow] duration-200 sm:max-w-md ${
         open ? 'border-stone-900 shadow-[0_18px_40px_-28px_rgba(11,11,12,0.45)]' : 'border-stone-200 hover:border-stone-300'
       }`}
     >
@@ -123,7 +123,7 @@ export function ModelPicker({
                   onPointerMove={() => setActive(index)}
                   className={`flex cursor-pointer items-center gap-3 rounded-xl px-2.5 py-2.5 ${index === active ? 'bg-stone-900/[0.05]' : ''}`}
                 >
-                  <span className={`flex h-5 w-5 flex-shrink-0 items-center justify-center rounded-full ${selected ? 'bg-stone-950 text-white' : 'shadow-[inset_0_0_0_1.5px_rgba(11,11,12,0.18)]'}`}>
+                  <span className={`pick flex h-5 w-5 flex-shrink-0 items-center justify-center ${selected ? 'pick-on' : ''}`}>
                     {selected && <Check className="h-3 w-3" strokeWidth={3} />}
                   </span>
                   <ModelText model={model} />
@@ -146,10 +146,10 @@ function ModelText({ model }: { model: OfferedModel }) {
       <span className="flex items-center gap-2">
         <span className="truncate text-[14px] font-bold tracking-tight text-stone-950">{model.label}</span>
         {model.badge && (
-          <span className="flex-shrink-0 rounded-full bg-stone-950 px-1.5 py-px text-[10px] font-bold uppercase tracking-wide text-white">{model.badge}</span>
+          <span className="flex-shrink-0 key-ink rounded-chip px-1.5 py-px text-[10px] font-bold uppercase tracking-wide ">{model.badge}</span>
         )}
         {model.isNew && (
-          <span className="flex-shrink-0 rounded-full bg-amber-200 px-1.5 py-px text-[10px] font-bold uppercase tracking-wide text-amber-950">New</span>
+          <span className="flex-shrink-0 rounded-chip bg-amber-200 px-1.5 py-px text-[10px] font-bold uppercase tracking-wide text-amber-950">New</span>
         )}
       </span>
       <span className="block truncate text-[12px] font-medium text-stone-500">{model.description}</span>

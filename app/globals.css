@@ -3,14 +3,16 @@
 @tailwind utilities;
 
 /*
- * Loomer's look: black on white, one bold grotesk doing the work.
+ * Loomer's look: Lightbox. Black ink on a warm grey ground, with surfaces you
+ * can press: white keys raised off an off-white panel, wells sunk into it.
  *
  *   --font-sans   Manrope — everything in the interface.
  *   --font-serif  Instrument Serif italic — an accent, used sparingly.
  *   --font-mono   JetBrains Mono — timecode and script text only.
  *
- * Hierarchy comes from weight and size, not from grey. Numbers are set as
- * numbers (tabular, heavy), not wrapped in pills.
+ * Hierarchy comes from weight and size, not from grey. Depth says what can be
+ * pressed: raised is a key, sunk is a choice not taken, flat is unavailable.
+ * Every colour, radius and shadow below is a token, so a theme is one block.
  */
 
 @layer base {
@@ -23,8 +25,37 @@
     --ink-ghost: #b4b4b9;
     --paper: #ffffff;
     --paper-warm: #f7f6f3;
-    --canvas: #f3f2ef;
-    --line: rgba(11, 11, 12, 0.09);
+    --canvas: #e9e7e2;
+    --panel: #f4f3f0;
+    --panel-edge: transparent;
+    --well: #e6e3dd;
+    --well-edge: #dad6cf;
+    --flat: #eceae5;
+    --flat-ink: #8c8880;
+    --line: rgba(40, 35, 25, 0.1);
+
+    /* The key that carries the main action, and what sits on it. */
+    --key-ink: #0c0c0c;
+    --key-ink-hover: #26262a;
+    --on-key-ink: #ffffff;
+    --key-edge: transparent;
+    --key-edge-hover: transparent;
+
+    /* Corners: a panel, a card inside it, a key, a small key, a chip. */
+    --r-panel: 28px;
+    --r-card: 20px;
+    --r-key: 16px;
+    --r-key-sm: 11px;
+    --r-chip: 7px;
+    --r-disc: 0.7em;
+
+    --shadow-panel: inset 0 1px 0 #ffffff, 0 2px 6px rgba(40, 35, 25, 0.06), 0 24px 48px -18px rgba(40, 35, 25, 0.16);
+    --shadow-key: inset 0 -3px 0 rgba(0, 0, 0, 0.07), 0 6px 14px -4px rgba(40, 35, 25, 0.16);
+    --shadow-key-hover: inset 0 -3px 0 rgba(0, 0, 0, 0.07), 0 12px 22px -8px rgba(40, 35, 25, 0.26);
+    --shadow-key-down: inset 0 -1px 0 rgba(0, 0, 0, 0.07), 0 2px 5px -2px rgba(40, 35, 25, 0.18);
+    --shadow-ink: inset 0 1px 0 rgba(255, 255, 255, 0.22), inset 0 -3px 0 rgba(255, 255, 255, 0.08), 0 12px 22px -10px rgba(0, 0, 0, 0.5);
+    --shadow-ink-hover: inset 0 1px 0 rgba(255, 255, 255, 0.22), inset 0 -3px 0 rgba(255, 255, 255, 0.08), 0 18px 28px -12px rgba(0, 0, 0, 0.55);
+    --shadow-well: inset 0 2px 3px rgba(40, 35, 25, 0.08);
 
     --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
     --ease-spring: cubic-bezier(0.34, 1.4, 0.64, 1);
@@ -82,18 +113,234 @@
   }
 }
 
-@layer utilities {
-  /* A plain white surface. The name is historical. */
+@layer components {
+  /* A panel: the off-white sheet everything else sits on. The name is historical. */
   .glass {
-    background: var(--paper);
-    border: 1px solid var(--line);
-    box-shadow: 0 1px 2px rgba(11, 11, 12, 0.03), 0 12px 32px -24px rgba(11, 11, 12, 0.18);
+    background: var(--panel);
+    border: 1px solid var(--panel-edge);
+    box-shadow: var(--shadow-panel);
   }
 
-  .glass-strong {
+  /* A raised white surface that is not pressed: a chosen row, a notice. */
+  .tile {
     background: var(--paper);
-    border: 1px solid rgba(11, 11, 12, 0.14);
+    border: 1px solid var(--key-edge);
+    box-shadow: var(--shadow-key);
   }
+
+  /* A sunk surface: a choice not taken, the track of a switch. */
+  .well {
+    background: var(--well);
+    border: 1px solid var(--well-edge);
+    box-shadow: var(--shadow-well);
+  }
+
+  /*
+   * Keys. `.key` is a raised white key, `.key-ink` the black one that carries
+   * the main action, `.key-well` a sunk one for the quieter choice beside
+   * them. Size, radius and type come from utilities on the element.
+   */
+  .key,
+  .key-ink,
+  .key-well {
+    border: 1px solid transparent;
+    transition: transform 0.16s var(--ease-out), box-shadow 0.16s var(--ease-out),
+      background-color 0.2s var(--ease-out), border-color 0.2s var(--ease-out), color 0.2s var(--ease-out);
+  }
+  .key {
+    background: var(--paper);
+    border-color: var(--key-edge);
+    color: var(--ink);
+    box-shadow: var(--shadow-key);
+  }
+  .key-ink {
+    background: var(--key-ink);
+    color: var(--on-key-ink);
+    box-shadow: var(--shadow-ink);
+  }
+  .key-well {
+    background: var(--well);
+    border-color: var(--well-edge);
+    color: var(--ink-soft);
+    box-shadow: var(--shadow-well);
+  }
+  :is(button, a, label, summary).key:hover {
+    border-color: var(--key-edge-hover);
+    box-shadow: var(--shadow-key-hover);
+    transform: translateY(-1px);
+  }
+  :is(button, a, label, summary).key-ink:hover {
+    background: var(--key-ink-hover);
+    box-shadow: var(--shadow-ink-hover);
+    transform: translateY(-1px);
+  }
+  :is(button, a, label, summary).key-well:hover {
+    color: var(--ink);
+    border-color: var(--ink-ghost);
+  }
+  :is(button, a, label, summary):is(.key, .key-ink):active {
+    box-shadow: var(--shadow-key-down);
+    transform: translateY(1px);
+  }
+  :is(.key, .key-ink, .key-well):disabled,
+  :is(.key, .key-ink, .key-well)[aria-disabled='true'] {
+    background: var(--flat);
+    border-color: transparent;
+    color: var(--flat-ink);
+    box-shadow: none;
+    transform: none;
+  }
+
+  /*
+   * The one action that rolls. In Lightbox it ends in a white tile with an
+   * arrow on it.
+   */
+  .key-go::after {
+    content: '';
+    flex-shrink: 0;
+    width: 2.4em;
+    height: 2.4em;
+    margin: 0 -0.75em 0 0.35em;
+    border-radius: calc(var(--r-key) - 4px);
+    background: #ffffff
+      url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%230c0c0c' stroke-width='2.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5 12h14M13 6l6 6-6 6'/%3E%3C/svg%3E")
+      center / 1.15em no-repeat;
+    transition: transform 0.2s var(--ease-out);
+  }
+  .key-go:hover::after {
+    transform: translateX(2px);
+  }
+  .key-go:disabled::after {
+    opacity: 0.45;
+  }
+
+  /*
+   * The five stages of a board, as a row of numbered keys. The current one is
+   * raised, the rest are sunk; one that cannot be opened yet is flat.
+   */
+  .stage-nav {
+    display: grid;
+    grid-auto-flow: column;
+    grid-auto-columns: minmax(7rem, 1fr);
+    gap: 0.625rem;
+  }
+  .stage-tab {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    justify-content: center;
+    gap: 0.4rem;
+    height: 4.25rem;
+    padding: 0 0.875rem;
+    border: 1px solid var(--well-edge);
+    border-radius: 18px;
+    background: var(--well);
+    box-shadow: var(--shadow-well);
+    color: var(--ink-mid);
+    font-size: 14px;
+    font-weight: 800;
+    letter-spacing: -0.01em;
+    text-align: left;
+    white-space: nowrap;
+    user-select: none;
+    transition: transform 0.2s var(--ease-out), box-shadow 0.2s var(--ease-out),
+      background-color 0.2s var(--ease-out), border-color 0.2s var(--ease-out), color 0.2s var(--ease-out);
+  }
+  .stage-tab:hover {
+    color: var(--ink);
+    border-color: var(--ink-ghost);
+  }
+  .stage-tab[aria-selected='true'] {
+    background: var(--paper);
+    border-color: var(--key-edge);
+    box-shadow: var(--shadow-key);
+    color: var(--ink);
+  }
+  .stage-tab[aria-disabled='true'] {
+    background: var(--flat);
+    border-color: transparent;
+    box-shadow: none;
+    color: var(--flat-ink);
+    cursor: not-allowed;
+  }
+  .stage-top,
+  .stage-label {
+    display: flex;
+    align-items: center;
+    gap: 0.4rem;
+  }
+  .stage-num {
+    font-size: 11px;
+    font-variant-numeric: tabular-nums;
+    letter-spacing: 0.04em;
+  }
+
+  .stage-done {
+    color: #0a7a4b;
+  }
+
+  /* The bar across the top, and the wordmark on it. The logo is a black word
+     on a white ground, so it is blended onto whatever the bar is. */
+  .site-header {
+    background: var(--canvas);
+    border-bottom: 1px solid var(--line);
+  }
+  .site-logo {
+    filter: brightness(1.04);
+    mix-blend-mode: multiply;
+  }
+
+  /* A sheet that floats over the page: the menu, a picker's list. */
+  .menu-sheet {
+    background: var(--paper);
+    border: 1px solid var(--line);
+    box-shadow: 0 2px 6px rgba(40, 35, 25, 0.08), 0 28px 56px -20px rgba(40, 35, 25, 0.4);
+  }
+
+  /* The mark beside a choice in a list: sunk when empty, an ink tile when picked. */
+  .pick {
+    border-radius: var(--r-chip);
+    background: var(--well);
+    box-shadow: var(--shadow-well), inset 0 0 0 1px var(--well-edge);
+    color: transparent;
+  }
+  .pick-on {
+    background: var(--key-ink);
+    box-shadow: none;
+    color: var(--on-key-ink);
+  }
+
+  /* A two-or-more-way switch: a sunk track with the chosen option raised. */
+  .seg {
+    display: inline-flex;
+    gap: 0.25rem;
+    padding: 0.25rem;
+    border: 1px solid var(--well-edge);
+    border-radius: calc(var(--r-key-sm) + 0.25rem);
+    background: var(--well);
+    box-shadow: var(--shadow-well);
+  }
+  .seg-item {
+    border: 1px solid transparent;
+    border-radius: var(--r-key-sm);
+    color: var(--ink-mid);
+    transition: background-color 0.2s var(--ease-out), color 0.2s var(--ease-out), box-shadow 0.2s var(--ease-out);
+  }
+  .seg-item:hover {
+    color: var(--ink);
+  }
+  .seg-item[aria-selected='true'],
+  .seg-item[aria-pressed='true'],
+  .seg-item[aria-checked='true'],
+  .seg-item[data-on='true'] {
+    background: var(--paper);
+    border-color: var(--key-edge);
+    color: var(--ink);
+    box-shadow: var(--shadow-key-down);
+  }
+}
+
+@layer utilities {
 
   /* Big headings: heavy and tight. */
   .display {
@@ -135,8 +382,8 @@
   }
 
   /*
-   * A number in a shape: a circle for one or two digits, stretching to a
-   * lozenge for anything longer. Size it with height, min-width and text
+   * A number in a shape: a rounded square for one or two digits, stretching
+   * to a lozenge for anything longer. Size it with height, min-width and text
    * utilities. Solid by default; -ring, -soft and -done are the variants.
    */
   .disc {
@@ -144,9 +391,9 @@
     align-items: center;
     justify-content: center;
     flex-shrink: 0;
-    border-radius: 9999px;
-    background: var(--ink);
-    color: #fff;
+    border-radius: var(--r-disc);
+    background: var(--key-ink);
+    color: var(--on-key-ink);
     font-weight: 800;
     font-variant-numeric: tabular-nums;
     font-feature-settings: 'tnum' 1;
@@ -161,7 +408,7 @@
     box-shadow: inset 0 0 0 1.5px var(--ink);
   }
   .disc-soft {
-    background: rgba(11, 11, 12, 0.07);
+    background: var(--disc-soft, rgba(40, 35, 25, 0.09));
     color: var(--ink);
   }
   .disc-done {
@@ -187,7 +434,7 @@
   }
   .lift:hover {
     transform: translateY(-2px);
-    box-shadow: 0 2px 4px rgba(11, 11, 12, 0.04), 0 24px 48px -28px rgba(11, 11, 12, 0.35);
+    box-shadow: var(--shadow-lift, inset 0 1px 0 #ffffff, 0 2px 6px rgba(40, 35, 25, 0.06), 0 30px 54px -22px rgba(40, 35, 25, 0.3));
   }
 
   /* A light sweep across a filled bar, so progress reads as live. */
