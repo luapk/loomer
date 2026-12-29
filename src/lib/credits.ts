@@ -25,7 +25,7 @@ export const IMAGE_CREDIT_COST: Record<string, number> = Object.fromEntries(
   KNOWN_IMAGE_MODELS.map((model) => [model.id, model.credits]),
 );
 
-export { PARSE_CREDIT_COST } from './board-cost';
+export { PARSE_CREDIT_COST, PLAN_CREDIT_COST, SHOT_WRITE_CREDIT_COST } from './board-cost';
 
 /** Credits per voice-over line rendered (ElevenLabs bills per character). */
 export const VO_CREDIT_COST = 1;
@@ -221,6 +221,35 @@ export async function debit(
   void reload();
 
   return amount;
+}
+
+/**
+ * Charge for work that is already done, as far as the balance goes.
+ *
+ * For the rare request that only learns its price at the end: a board the
+ * model wrote in one pass, whose shots could not be counted beforehand. The
+ * work cannot be handed back, so a balance that falls short is taken to zero
+ * and the rest is let go. Returns what was charged.
+ */
+export async function debitUpTo(
+  db: PrismaClient,
+  session: Pick<Session, 'uid' | 'role'>,
+  amount: number,
+  opts: { storyboardId?: string; note?: string; charge?: Charger } = {},
+): Promise<number> {
+  try {
+    return await debit(db, session, amount, opts);
+  } catch (err) {
+    if (!(err instanceof InsufficientCreditsError)) throw err;
+    if (err.balance <= 0) return 0;
+    try {
+      return await debit(db, session, err.balance, opts);
+    } catch (again) {
+      // Spent elsewhere in between. Nothing left to take.
+      if (again instanceof InsufficientCreditsError) return 0;
+      throw again;
+    }
+  }
 }
 
 /**

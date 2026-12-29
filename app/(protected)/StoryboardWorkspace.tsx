@@ -41,8 +41,10 @@ const Animatic = dynamic(() => import('./Animatic').then((m) => m.Animatic), {
 
 import type { ImageModel, ImageModelsResponse } from '@/app/api/google-models/route';
 import { DEFAULT_IMAGE_MODEL, creditsFor, knownImageModel, looksLikeImageModel, pickerModels, settleModel } from '@/src/lib/image-models';
-import { nextRender, shortBy, stillsCost, STILLS_PER_ELEMENT } from '@/src/lib/board-cost';
-import { TopUpPacks, useCredits, waitForCredits, balanceBeforePurchase } from './TopUp';
+import {
+  nextRender, shortBy, stillsCost, shotsWritingCost, STILLS_PER_ELEMENT, PLAN_CREDIT_COST, SHOT_WRITE_CREDIT_COST,
+} from '@/src/lib/board-cost';
+import { TopUpPacks, useCredits, waitForCredits, balanceBeforePurchase, readCredits } from './TopUp';
 import { titleParts } from '@/src/lib/title-parts';
 import { ModelPicker } from './ModelPicker';
 import type { ReferenceStills } from '@/src/lib/reference-stills';
@@ -94,7 +96,7 @@ type State =
   // The bible checkpoint: the plan is written, the shots are not.
   | { phase: 'reviewing_plan'; plan: string; info: WritingPlanInfo }
   // Some shot groups failed every retry. The user chooses: retry or accept.
-  | { phase: 'writing_incomplete'; info: WritingPlanInfo; missing: number[] }
+  | { phase: 'writing_incomplete'; info: WritingPlanInfo; missing: number[]; reason?: 'credits' }
   | {
       phase: 'parsed' | 'generating_refs' | 'refs_done' | 'generating_shots' | 'shots_done';
       id: string;
@@ -105,6 +107,9 @@ type State =
       warnings: string[];
     }
   | { phase: 'error'; message: string };
+
+/** Where a script is kept while its writer is away buying credits. */
+const SCRIPT_DRAFT_KEY = 'loomer:script-draft';
 
 export function StoryboardWorkspace({ initialStoryboardId }: { initialStoryboardId?: string }) {
   const [script, setScript] = useState('');
@@ -149,6 +154,16 @@ export function StoryboardWorkspace({ initialStoryboardId }: { initialStoryboard
   useEffect(() => {
     try { setReviewBible(window.localStorage.getItem('loomer-review-bible') === '1'); } catch { /* private mode */ }
   }, []);
+  // A script that was waiting on a top-up comes back with the buyer.
+  useEffect(() => {
+    if (initialStoryboardId) return;
+    try {
+      const draft = window.sessionStorage.getItem(SCRIPT_DRAFT_KEY);
+      if (!draft) return;
+      window.sessionStorage.removeItem(SCRIPT_DRAFT_KEY);
+      setScript((current) => current || draft);
+    } catch { /* private mode: the script is simply not carried */ }
+  }, [initialStoryboardId]);
   // An earlier board whose bible (and approved stills) this one continues from.
   const [continueFrom, setContinueFrom] = useState('');
   const continueFromRef = useRef('');
@@ -1204,6 +1219,33 @@ export function StoryboardWorkspace({ initialStoryboardId }: { initialStoryboard
     } catch { /* the board still works; its stills just need generating */ }
   }
 
+  /** The shots a plan still has to write, in order. */
+  function unwrittenShots(info: WritingPlanInfo): number[] {
+    return info.groups
+      .flatMap((group) => {
+        const done = new Set(group.written ?? []);
+        return group.shots.filter((n) => !done.has(n));
+      })
+      .sort((a, b) => a - b);
+  }
+
+  /** Stops the writing where it is and offers the credits to finish it. */
+  function pauseForCredits(info: WritingPlanInfo, missing: number[], balance: number | null) {
+    const cost = shotsWritingCost(missing.length);
+    const what = `${missing.length} ${missing.length === 1 ? 'shot' : 'shots'}`;
+    setFanOut(null);
+    setState({ phase: 'writing_incomplete', info, missing, reason: 'credits' });
+    setActiveTab('storyboard');
+    setNotice({
+      message: balance === null
+        ? `Writing ${what} needs ${cost} ${cost === 1 ? 'credit' : 'credits'}.`
+        : `Writing ${what} needs ${cost} ${cost === 1 ? 'credit' : 'credits'} and you have ${balance}.`,
+      action: 'billing',
+      ...(balance !== null ? { need: shortBy(cost, balance) } : {}),
+    });
+    void credits.refresh();
+  }
+
   /**
    * Pass 2: writes the shot blocks, several groups at a time, then joins them
    * to the plan and hands the finished board to the parser.
@@ -1211,6 +1253,16 @@ export function StoryboardWorkspace({ initialStoryboardId }: { initialStoryboard
   async function writeShots(info: WritingPlanInfo) {
     isCancelledRef.current = false;
     pendingStoryboardIdRef.current = info.id;
+
+    // Say so before spending when the balance won't write what is left,
+    // rather than write some scenes and stop. With automatic top-up on the
+    // server covers a shortfall itself, so it is left to decide.
+    const unwritten = unwrittenShots(info);
+    const wallet = await readCredits();
+    if (wallet && !wallet.exempt && !wallet.autoTopUp && wallet.balance < shotsWritingCost(unwritten.length)) {
+      pauseForCredits(info, unwritten, wallet.balance);
+      return;
+    }
     const texts: string[] = info.groups.map((g) => g.markdown ?? '');
     const settled = new Set<number>(
       info.groups.filter((g) => (g.written?.length ?? 0) >= g.shots.length).map((g) => g.index),
@@ -1232,7 +1284,7 @@ export function StoryboardWorkspace({ initialStoryboardId }: { initialStoryboard
       }, 300);
     };
 
-    const { missing } = await writeShotGroups({
+    const { missing, outOfCredits } = await writeShotGroups({
       id: info.id,
       groups: info.groups,
       onText: (index, text) => {
@@ -1255,7 +1307,12 @@ export function StoryboardWorkspace({ initialStoryboardId }: { initialStoryboard
     if (liveTimerRef.current) { clearTimeout(liveTimerRef.current); liveTimerRef.current = null; }
     if (isCancelledRef.current) return;
 
+    void credits.refresh();
     if (missing.length > 0) {
+      if (outOfCredits) {
+        pauseForCredits(info, missing, (await readCredits())?.balance ?? null);
+        return;
+      }
       setFanOut(null);
       setState({ phase: 'writing_incomplete', info, missing });
       return;
@@ -1382,6 +1439,14 @@ export function StoryboardWorkspace({ initialStoryboardId }: { initialStoryboard
 
     if (!res.body) {
       setState({ phase: 'error', message: 'Server returned no response body.' });
+      return;
+    }
+
+    if (res.status === 402) {
+      // Back to the script, which is kept for the trip to checkout and back.
+      try { window.sessionStorage.setItem(SCRIPT_DRAFT_KEY, script); } catch { /* private mode */ }
+      setState({ phase: 'empty' });
+      await handledInsufficientCredits(res);
       return;
     }
 
@@ -1953,7 +2018,11 @@ export function StoryboardWorkspace({ initialStoryboardId }: { initialStoryboard
               <div className="mt-3 space-y-2">
                 <TopUpPacks
                   canBuy={credits.canBuy}
-                  returnTo={'id' in state && state.id ? `/storyboard/${state.id}` : '/billing'}
+                  returnTo={
+                    'id' in state && state.id ? `/storyboard/${state.id}`
+                      : 'info' in state ? `/storyboard/${state.info.id}`
+                      : '/'
+                  }
                   balance={credits.balance}
                   need={notice.need ?? 0}
                   perImage={creditsFor(imageModel)}
@@ -2355,6 +2424,16 @@ export function StoryboardWorkspace({ initialStoryboardId }: { initialStoryboard
                   <ChevronRight className="h-4 w-4" />
                 </Button>
               </div>
+              {!credits.exempt && credits.balance !== null && (
+                <p
+                  className={`num text-xs font-medium text-right ${credits.balance < PLAN_CREDIT_COST ? 'text-amber-800' : 'text-stone-500'}`}
+                  data-testid="writing-cost"
+                  data-short={credits.balance < PLAN_CREDIT_COST}
+                >
+                  Writing costs {PLAN_CREDIT_COST} credits to plan the board, then {SHOT_WRITE_CREDIT_COST}{' '}
+                  {SHOT_WRITE_CREDIT_COST === 1 ? 'credit' : 'credits'} a shot. You have {credits.balance}.
+                </p>
+              )}
             </div>
           )}
 
@@ -2379,6 +2458,7 @@ export function StoryboardWorkspace({ initialStoryboardId }: { initialStoryboard
               saving={planSaving}
               onContinue={(edited) => { void continueFromReview(state.info, edited); }}
               onCancel={cancelActive}
+              balance={credits.exempt ? null : credits.balance}
             />
           )}
 
@@ -2388,17 +2468,29 @@ export function StoryboardWorkspace({ initialStoryboardId }: { initialStoryboard
               <div className="flex items-center gap-2 text-amber-950">
                 <AlertTriangle className="h-4 w-4 flex-shrink-0" />
                 <span className="font-extrabold tracking-tight">
-                  {state.missing.length} of {state.info.totalShots} shots could not be written
+                  {state.reason === 'credits'
+                    ? `${state.missing.length} of ${state.info.totalShots} shots still to write`
+                    : `${state.missing.length} of ${state.info.totalShots} shots could not be written`}
                 </span>
               </div>
+              {state.reason === 'credits' ? (
+                <p className="text-sm font-medium text-amber-950/80">
+                  {state.missing.length === state.info.totalShots
+                    ? 'The plan is saved. Top up and the shots are written from here.'
+                    : 'Everything written so far is saved. Top up and it carries on from here.'}
+                </p>
+              ) : (
               <p className="text-sm font-medium text-amber-950/80">
                 Shot{state.missing.length === 1 ? '' : 's'} {state.missing.map((n) => String(n).padStart(2, '0')).join(', ')} failed
                 three tries. Everything else is saved. Retry just {state.missing.length === 1 ? 'that one' : 'those'}
                 {state.missing[0]! > 1 ? `, or carry on with what comes before shot ${String(state.missing[0]).padStart(2, '0')}.` : '.'}
               </p>
+              )}
               <div className="flex items-center gap-2 flex-wrap">
-                <Button size="sm" onClick={() => { setStageStartedAt(Date.now()); void writeShots(state.info); }}>
-                  Retry {state.missing.length === 1 ? 'that shot' : 'those shots'}
+                <Button size="sm" onClick={() => { setStageStartedAt(Date.now()); void writeShots(state.info); }} data-testid="writing-resume">
+                  {state.reason === 'credits'
+                    ? `Write ${state.missing.length === 1 ? 'the last shot' : `the ${state.missing.length === state.info.totalShots ? '' : 'other '}${state.missing.length} shots`}`
+                    : `Retry ${state.missing.length === 1 ? 'that shot' : 'those shots'}`}
                 </Button>
                 {state.missing[0]! > 1 && (
                   <Button variant="secondary" size="sm" onClick={() => { void assembleAndParse(state.info); }}>

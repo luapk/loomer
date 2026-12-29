@@ -1,6 +1,7 @@
 /** Unit checks for pricing a render before it runs, and for the packs. */
 import {
   stillsCost, framesCost, typicalBoardCost, boardsFrom, shortBy, nextRender, PARSE_CREDIT_COST,
+  writingCost, shotsWritingCost, PLAN_CREDIT_COST, SHOT_WRITE_CREDIT_COST,
 } from '../src/lib/board-cost.js';
 import { PACKS, packById, bonusCredits, pencePerCredit, suggestedPack } from '../src/lib/packs.js';
 import { safeReturnPath } from '../src/lib/return-path.js';
@@ -15,6 +16,11 @@ function check(label: string, condition: boolean, detail?: string) {
 
 check('two stills for each element', stillsCost(8, 1) === 16 && stillsCost(8, 3) === 48);
 check('one picture for each frame', framesCost(24, 1) === 24 && framesCost(24, 3) === 72);
+check('planning a board is 2 credits and a shot is 1', PLAN_CREDIT_COST === 2 && SHOT_WRITE_CREDIT_COST === 1);
+check('twelve shots cost twelve to write', shotsWritingCost(12) === 12);
+check('a twelve-shot board costs fourteen to write, plan included', writingCost(12) === 14);
+check('no shots, or fewer than none, cost nothing to write', shotsWritingCost(0) === 0 && shotsWritingCost(-3) === 0);
+check('a board with no shots still costs its plan', writingCost(0) === PLAN_CREDIT_COST);
 check('a typical board on the 1-credit model is 42', typicalBoardCost(1) === 42);
 check('and 122 on the 3-credit model', typicalBoardCost(3) === PARSE_CREDIT_COST + 120);
 check('150 credits is three typical boards at 1 credit', boardsFrom(150, 1) === 3);

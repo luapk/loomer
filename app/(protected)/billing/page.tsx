@@ -2,7 +2,9 @@ import { redirect } from 'next/navigation';
 import Link from 'next/link';
 import { getSession } from '@/src/lib/auth';
 import { getDb } from '@/src/lib/db';
-import { ensureStarterCredits, getBalance, PARSE_CREDIT_COST } from '@/src/lib/credits';
+import {
+  ensureStarterCredits, getBalance, PARSE_CREDIT_COST, PLAN_CREDIT_COST, SHOT_WRITE_CREDIT_COST,
+} from '@/src/lib/credits';
 import { listedImageModels } from '@/src/lib/image-model-list';
 import { offeredModels } from '@/src/lib/image-models';
 import { Badge } from '@/src/components/ui/badge';
@@ -13,7 +15,11 @@ import { typicalBoardCost, boardsFrom, TYPICAL_BOARD } from '@/src/lib/board-cos
 
 export const dynamic = 'force-dynamic';
 
-function reasonLabel(reason: string): string {
+function reasonLabel(reason: string, note?: string | null): string {
+  if (reason === 'debit' && note) {
+    if (/^Board plan|shots? written$/.test(note)) return 'Writing';
+    if (/^Script parse/.test(note)) return 'Reading a script';
+  }
   switch (reason) {
     case 'signup_bonus': return 'Welcome credits';
     case 'purchase': return 'Purchase';
@@ -54,7 +60,7 @@ export default async function BillingPage() {
     <div className="max-w-3xl mx-auto px-6 py-12 space-y-8">
       <div>
         <h1 className="display text-4xl sm:text-5xl text-stone-950 animate-rise">Billing</h1>
-        <p className="mt-1 text-stone-500 text-sm">Credits pay for stills, frames and script reads.</p>
+        <p className="mt-1 text-stone-500 text-sm">Credits pay for writing a board and rendering its stills and frames.</p>
       </div>
 
       {/* Balance */}
@@ -108,6 +114,22 @@ export default async function BillingPage() {
               </span>
             </div>
           ))}
+          <div className="flex items-center justify-between gap-4 px-5 py-3" data-testid="price-plan">
+            <span className="min-w-0">
+              <span className="block text-sm font-bold text-stone-950">Planning a board</span>
+              <span className="block text-xs font-medium text-stone-500">The look, the cast and the shot list</span>
+            </span>
+            <span className="num flex-shrink-0 text-sm font-bold text-stone-950">{PLAN_CREDIT_COST} credits</span>
+          </div>
+          <div className="flex items-center justify-between gap-4 px-5 py-3" data-testid="price-shots">
+            <span className="min-w-0">
+              <span className="block text-sm font-bold text-stone-950">Writing the shots</span>
+              <span className="block text-xs font-medium text-stone-500">Each shot in full, ready to render</span>
+            </span>
+            <span className="num flex-shrink-0 text-sm font-bold text-stone-950">
+              {SHOT_WRITE_CREDIT_COST} {SHOT_WRITE_CREDIT_COST === 1 ? 'credit' : 'credits'} a shot
+            </span>
+          </div>
           <div className="flex items-center justify-between px-5 py-3">
             <span className="text-sm font-bold text-stone-950">Reading a script</span>
             <span className="num text-sm font-bold text-stone-950">{PARSE_CREDIT_COST} credits</span>
@@ -115,7 +137,7 @@ export default async function BillingPage() {
         </div>
         <p className="text-xs font-medium text-stone-500">
           A board here means {TYPICAL_BOARD.frames} frames and {TYPICAL_BOARD.elements} characters, places and props,
-          stills included. Anything that fails to render is refunded.
+          stills included. Anything that fails to write or render is refunded.
         </p>
       </div>
 
@@ -131,8 +153,8 @@ export default async function BillingPage() {
             {entries.map((entry) => (
               <div key={entry.id} className="flex items-center justify-between gap-4 px-5 py-3">
                 <div className="min-w-0">
-                  <p className="text-sm font-semibold text-stone-800">{reasonLabel(entry.reason)}</p>
-                  {entry.note && entry.note !== reasonLabel(entry.reason) && <p className="text-xs font-medium text-stone-500 truncate">{entry.note}</p>}
+                  <p className="text-sm font-semibold text-stone-800">{reasonLabel(entry.reason, entry.note)}</p>
+                  {entry.note && entry.note !== reasonLabel(entry.reason, entry.note) && entry.note !== 'Script parse' && <p className="text-xs font-medium text-stone-500 truncate">{entry.note}</p>}
                 </div>
                 <div className="flex items-center gap-3 flex-shrink-0">
                   <span className="text-xs font-medium text-stone-500">

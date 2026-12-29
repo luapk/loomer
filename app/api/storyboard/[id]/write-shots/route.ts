@@ -20,6 +20,8 @@ import {
   readGroupOutput,
   splitPlan,
 } from '@/src/lib/writing-plan';
+import { debit, refund, insufficientPayload, InsufficientCreditsError } from '@/src/lib/credits';
+import { shotsWritingCost } from '@/src/lib/board-cost';
 
 const RequestSchema = z.object({
   /** Which shot group to write. */
@@ -126,6 +128,29 @@ export async function POST(
     shots: wanted,
   });
 
+  // Each shot is paid for before it is written. A retry asks only for the
+  // shots still missing, so it is charged only for those; whatever does not
+  // come back is refunded below.
+  const shotWord = (n: number) => `${n} shot${n === 1 ? '' : 's'}`;
+  let charged = 0;
+  try {
+    charged = await debit(db, auth, shotsWritingCost(wanted.length), {
+      storyboardId: id,
+      note: `${shotWord(wanted.length)} written`,
+    });
+  } catch (err) {
+    if (err instanceof InsufficientCreditsError) {
+      return NextResponse.json(insufficientPayload(err), { status: 402 });
+    }
+    throw err;
+  }
+  const giveBack = (shotsNotWritten: number) => {
+    const amount = Math.min(charged, shotsWritingCost(shotsNotWritten));
+    if (amount <= 0) return Promise.resolve();
+    return refund(db, auth, amount, { storyboardId: id, note: `${shotWord(shotsNotWritten)} not written` })
+      .catch(() => { /* best effort */ });
+  };
+
   const touch = () =>
     db.writingGroup
       .update({ where: { storyboard_id_index: { storyboard_id: id, index } }, data: { status: 'writing' } })
@@ -175,6 +200,7 @@ export async function POST(
           },
         });
 
+        await giveBack(missing.length);
         send({ type: 'group_done', index, written, missing, markdown });
       } catch (err) {
         const rateLimited = err instanceof Anthropic.RateLimitError;
@@ -185,6 +211,7 @@ export async function POST(
             data: { status: 'error' },
           })
           .catch(() => undefined);
+        await giveBack(wanted.length);
         send({
           type: 'error',
           index,

@@ -262,3 +262,45 @@ to the billing page. Now:
   can read them. `stripe.ts` re-exports them.
 
 Prices and pack sizes were not changed.
+
+## Revisited 29 Dec 2026: writing a board is charged
+
+**Decision (Paul, 29 Dec 2026):** charge for writing the board. Until now the
+plan, the shots, the continuity check and "Update shots" all called Claude for
+nothing, so any free account could write boards without limit on the owner's
+key.
+
+**The price: 2 credits to plan a board, then 1 credit for each shot written.**
+
+- `PLAN_CREDIT_COST = 2`, charged when writing starts, refunded if the plan
+  fails. It exists so a plan is never free to ask for.
+- `SHOT_WRITE_CREDIT_COST = 1`, charged per scene by `/write-shots` for the
+  shots that scene is about to write, with a refund for any that do not come
+  back. A retry asks only for the missing shots, so it is charged only for
+  those. A scene rewritten on purpose is charged again: it costs again.
+- A board the model writes in one request (the two fallbacks, and
+  `mode: 'single'`) only learns its shot count at the end. It is charged then,
+  as far as the balance goes (`debitUpTo`). The most an account can come out
+  ahead this way is one board's shots, once, since a zero balance cannot start
+  another plan.
+
+**Why per shot and not a flat fee.** Cost follows shots. Estimated from the
+two real boards in hand (Leo, 14 shots, 86k characters; Wrong Midnight, 21
+shots, 143k characters) on Sonnet 4.6 at $3 in / $15 out with the skill
+cached: about $0.55 for 12 shots, $0.87 for 21, $1.70 for 45. A flat 10
+credits would have lost money on every board over about 19 shots, which is
+most of the ones made so far. At 2 + 1 a shot the margin holds near 2x at any
+length, the same as pictures. **These are estimates from output size, not
+metered token counts**: `writing_usage` is logged per request and
+`writing_meta` is stored per board, so the real figure can replace them.
+
+**Not charged, on purpose:** the continuity check and "Update shots". They
+make a paid board better and are small. If they are abused they are the next
+thing to price.
+
+**Where the user sees it.** The script page states the price before anything
+is written. The cast checkpoint prices the shots against the balance. If the
+balance won't write what is left the page stops before spending, keeps the
+plan, and offers the packs; with automatic top-up on it leaves the server to
+top up instead. A script refused for want of the plan fee is kept across the
+trip to checkout.

@@ -47,6 +47,23 @@ export function useCredits(): Credits {
   return { balance, exempt, canBuy, refresh };
 }
 
+/**
+ * The balance right now, for a decision that can't wait for the next render.
+ * Null when it can't be read: the caller carries on and lets the server refuse.
+ */
+export async function readCredits(): Promise<{ balance: number; exempt: boolean; autoTopUp: boolean } | null> {
+  try {
+    const res = await fetch('/api/credits', { cache: 'no-store' });
+    if (!res.ok) return null;
+    const data = await res.json() as { balance?: number; exempt?: boolean; autoTopUp?: boolean };
+    return typeof data.balance === 'number'
+      ? { balance: data.balance, exempt: Boolean(data.exempt), autoTopUp: Boolean(data.autoTopUp) }
+      : null;
+  } catch {
+    return null;
+  }
+}
+
 const BEFORE_KEY = 'loomer:balance-before-purchase';
 
 /** Notes the balance on the way out to checkout, to tell on return when the purchase has landed. */

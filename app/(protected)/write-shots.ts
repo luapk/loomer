@@ -87,7 +87,10 @@ export async function writeShotGroups(opts: {
   cancelled: () => boolean;
   /** Receives a function that aborts the in-flight requests. */
   registerCancel: (cancel: () => void) => void;
-}): Promise<{ missing: number[] }> {
+}): Promise<{ missing: number[]; outOfCredits: boolean }> {
+  // A group refused for lack of credits. No point asking for the rest: they
+  // would be refused too, and retrying only delays saying so.
+  let outOfCredits = false;
   const cancels = new Set<() => void>();
   opts.registerCancel(() => cancels.forEach((cancel) => cancel()));
 
@@ -99,6 +102,9 @@ export async function writeShotGroups(opts: {
   );
 
   const runOne = async (group: WritingGroupInfo, started: () => void): Promise<GroupOutcome> => {
+    // 'done' here only tells the scheduler to stop asking. The group stays
+    // unwritten and is reported as missing below.
+    if (outOfCredits) return 'done';
     let res: Response;
     try {
       res = await fetch(`/api/storyboard/${opts.id}/write-shots`, {
@@ -108,6 +114,10 @@ export async function writeShotGroups(opts: {
       });
     } catch {
       return 'retry';
+    }
+    if (res.status === 402) {
+      outOfCredits = true;
+      return 'done';
     }
     if (res.status === 429) return 'rate_limited';
     // Someone else is writing this group; ask again shortly.
@@ -186,5 +196,5 @@ export async function writeShotGroups(opts: {
     const done = new Set(written.get(group.index) ?? []);
     for (const shot of group.shots) if (!done.has(shot)) missing.push(shot);
   }
-  return { missing: missing.sort((a, b) => a - b) };
+  return { missing: missing.sort((a, b) => a - b), outOfCredits };
 }

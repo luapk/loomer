@@ -17,6 +17,11 @@ import {
   splitPlan,
 } from '@/src/lib/writing-plan';
 import { bibleMarkdownFromBoard } from '@/src/lib/bible-carry';
+import {
+  debit, debitUpTo, refund, insufficientPayload, InsufficientCreditsError,
+  PLAN_CREDIT_COST,
+} from '@/src/lib/credits';
+import { shotsWritingCost } from '@/src/lib/board-cost';
 import { z } from 'zod';
 import { Prisma } from '@prisma/client';
 
@@ -101,6 +106,24 @@ export async function POST(request: NextRequest) {
   const storyboard = await getDb().storyboard.create({
     data: { title: 'Untitled', source_input: script, source_markdown: '', status: 'DRAFT', user_id: auth.uid },
   });
+
+  // The plan is paid for before the model is asked. Its shots are charged as
+  // they are written, by /write-shots, once the plan says how many there are.
+  let planCharge = 0;
+  try {
+    planCharge = await debit(getDb(), auth, PLAN_CREDIT_COST, { storyboardId: storyboard.id, note: 'Board plan' });
+  } catch (err) {
+    // Nothing was written, so there is no board to keep.
+    await getDb().storyboard.delete({ where: { id: storyboard.id } }).catch(() => undefined);
+    if (err instanceof InsufficientCreditsError) {
+      const { error, ...rest } = insufficientPayload(err);
+      return jsonError(error, 402, rest);
+    }
+    throw err;
+  }
+  const refundPlan = () =>
+    refund(getDb(), auth, planCharge, { storyboardId: storyboard.id, note: 'Board plan failed' })
+      .catch(() => { /* best effort */ });
 
   const encoder = new TextEncoder();
 
@@ -208,6 +231,7 @@ export async function POST(request: NextRequest) {
               where: { id: storyboard.id },
               data: { source_markdown: markdown, status: 'FAILED', writing_meta: meta },
             });
+            await refundPlan();
             send({
               type: 'error',
               message:
@@ -220,6 +244,13 @@ export async function POST(request: NextRequest) {
             where: { id: storyboard.id },
             data: { title, source_markdown: markdown, status: 'DRAFT', writing_meta: meta },
           });
+          // This request wrote the shots itself, so their price is only known
+          // now. The usual path charges them before they are written.
+          const shotsWritten = countShotBlocks(markdown);
+          await debitUpTo(getDb(), auth, shotsWritingCost(shotsWritten), {
+            storyboardId: storyboard.id,
+            note: `${shotsWritten} shot${shotsWritten === 1 ? '' : 's'} written`,
+          }).catch(() => { /* the board is written; a ledger hiccup must not lose it */ });
           send({ type: 'done', id: storyboard.id, title, markdown });
         };
 
@@ -308,6 +339,7 @@ export async function POST(request: NextRequest) {
         await getDb()
           .storyboard.update({ where: { id: storyboard.id }, data: { status: 'FAILED' } })
           .catch(() => undefined);
+        await refundPlan();
         send({ type: 'error', message: `Generation failed: ${message}`, code: 'GENERATION_ERROR' });
       } finally {
         clearInterval(heartbeat);

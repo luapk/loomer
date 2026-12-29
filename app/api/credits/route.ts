@@ -14,8 +14,9 @@ export async function GET() {
   const db = getDb();
   if (!isExempt(auth)) await ensureStarterCredits(db, auth.uid);
 
-  const [balance, entries] = await Promise.all([
+  const [balance, account, entries] = await Promise.all([
     getBalance(db, auth.uid),
+    db.user.findUnique({ where: { id: auth.uid }, select: { auto_reload_pack: true } }),
     db.creditLedger.findMany({
       where: { user_id: auth.uid },
       orderBy: { created_at: 'desc' },
@@ -28,5 +29,12 @@ export async function GET() {
   ]);
 
   // `canBuy` lets a screen offer card payment only where it would work.
-  return NextResponse.json({ balance, exempt: isExempt(auth), canBuy: stripeConfigured(), entries });
+  // `autoTopUp` tells it not to stop a spend the server would top up for.
+  return NextResponse.json({
+    balance,
+    exempt: isExempt(auth),
+    canBuy: stripeConfigured(),
+    autoTopUp: Boolean(account?.auto_reload_pack),
+    entries,
+  });
 }

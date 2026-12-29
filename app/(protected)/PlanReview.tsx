@@ -4,6 +4,7 @@ import { displayText } from '@/src/lib/display-text';
 import { useMemo, useState } from 'react';
 import { Loader2, Pencil, Check, X } from 'lucide-react';
 import { Button } from '@/src/components/ui/button';
+import { shotsWritingCost } from '@/src/lib/board-cost';
 import { planEntities, replaceEntityBody, type PlanEntityKind } from '@/src/lib/plan-entities';
 import { parseShotTable } from '@/src/lib/writing-plan';
 import { expectedSeconds, formatRough } from '@/src/lib/stage-timing';
@@ -32,7 +33,10 @@ export function PlanReview({
   saving,
   onContinue,
   onCancel,
+  balance,
 }: {
+  /** Credits in hand, to price the shots against. Null hides the price (admins, or not known yet). */
+  balance?: number | null;
   /** Pass 1's markdown. */
   plan: string;
   saving: boolean;
@@ -88,6 +92,16 @@ export function PlanReview({
           <span className="text-xs font-medium text-stone-500">
             About {formatRough(estimate)} from here.
           </span>
+          {typeof balance === 'number' && shots.length > 0 && (
+            <span
+              className={`num text-xs font-medium ${balance < shotsWritingCost(shots.length) ? 'text-amber-800' : 'text-stone-500'}`}
+              data-testid="plan-cost"
+            >
+              {shots.length} {shots.length === 1 ? 'shot' : 'shots'} to write:{' '}
+              <span className="font-bold text-stone-950">{shotsWritingCost(shots.length)} {shotsWritingCost(shots.length) === 1 ? 'credit' : 'credits'}</span>.
+              {' '}You have {balance}.
+            </span>
+          )}
         </div>
         {editing !== null && (
           <p className="text-xs text-amber-700">Save or discard the one you’re editing first.</p>
